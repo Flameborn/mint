@@ -32,6 +32,7 @@ Not checked yet, because no test can hear it:
 - An action key in the review cursor, with Shift a menu, "so you don't need to type as much if you choose to". On a folder it goes there in the shell. On a file it opens the default app, or the editor chosen in the settings when the output names a line. The menu always has the others.
 - The action key is Return in the review layer and Enter on the keypad, with Shift the menu. Back to the Cursor is Backspace and keypad Shift+0; a selection starts with R and keypad Shift+5.
 - Basil shows what Mint sends in its active pane, in the current tab.
+- Basil's Start menu runs commands for a terminal in the chosen one: Mint, WezTerm, iTerm2 or Terminal.
 
 ## Decided by Claude (change if wrong)
 
@@ -67,5 +68,4 @@ Not checked yet, because no test can hear it:
 
 ## Open questions
 
-- May Basil's Start menu run its terminal commands in Mint, when Mint is the chosen terminal? Mint can take the script; Basil still uses Terminal. It needs a small change in Basil.
 - Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

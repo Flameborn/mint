@@ -48,7 +48,7 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Show in Basil, in the menu of the action key
 - Cmd+B shows the shell's folder in Basil
 - Mint runs scripts that other apps hand it (`docs/other-apps.md`)
-- Still open: Basil's Start menu runs its terminal commands in Mint (a change in Basil)
+- Basil's Start menu runs its terminal commands in Mint, when that is the chosen terminal
 - Shared look, sounds, voice settings and key names
 - Mint as Basil's terminal for its command line, by a documented interface that other apps can use too
 
