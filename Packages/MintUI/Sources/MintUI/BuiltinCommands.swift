@@ -100,7 +100,8 @@ public enum BuiltinCommands {
         add("review.cellUp", "Table Cell Above", "Review", [], review: [KeyChord(.up, .shift)]) { $0.answer($0.session.review.moveCell(across: 0, down: -1)) }
         add("review.cellDown", "Table Cell Below", "Review", [], review: [KeyChord(.down, .shift)]) { $0.answer($0.session.review.moveCell(across: 0, down: 1)) }
         add("links.show", "Links...", "Review", [key("l", [.command, .shift])], review: [key("l")]) { $0.showLinks() }
-        add("links.open", "Open Link", "Review", [KeyChord(.enter, .command)], review: [key("o")]) { $0.openLink() }
+        add("review.act", "Open or Go There", "Review", [KeyChord(.enter, .command)], review: [key("o")]) { $0.act() }
+        add("review.actions", "Actions...", "Review", [KeyChord(.enter, [.command, .shift])], review: [key("o", .shift)]) { $0.showActions() }
 
         // Screen
         add("region.read", "Read This Part of the Screen", "Screen", [key("r", [.command, .shift])], review: [key("v")]) { $0.session.speaker.say(lines: $0.session.readRegion(), interrupting: true) }

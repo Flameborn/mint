@@ -6,20 +6,30 @@ import MintReader
 /// because opening them would run them.
 @MainActor
 enum LinkOpener {
-    /// Returns what to say.
+    /// Replaced by tests, which open nothing.
+    static var opener: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    static var revealer: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+
+    /// Each returns what to say.
     static func open(_ link: FoundLink) -> String {
         switch link.target {
-        case .address(let url):
-            guard ["http", "https", "mailto", "ftp"].contains(url.scheme?.lowercased() ?? "") else { return "Mint does not open \(url.scheme ?? "such") links" }
-            return NSWorkspace.shared.open(url) ? "Opening" : "It could not be opened"
-        case .file(let path, _):
-            let url = URL(fileURLWithPath: path)
-            if runs(path) {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-                return "This would run a program, so it is shown in its folder"
-            }
-            return NSWorkspace.shared.open(url) ? "Opening" : "It could not be opened"
+        case .address(let url): open(url)
+        case .file(let path, _): open(file: path)
         }
+    }
+
+    static func open(_ url: URL) -> String {
+        guard ["http", "https", "mailto", "ftp"].contains(url.scheme?.lowercased() ?? "") else { return "Mint does not open \(url.scheme ?? "such") links" }
+        return opener(url) ? "Opening" : "It could not be opened"
+    }
+
+    static func open(file path: String) -> String {
+        let url = URL(fileURLWithPath: path)
+        if runs(path) {
+            revealer(url)
+            return "This would run a program, so it is shown in its folder"
+        }
+        return opener(url) ? "Opening" : "It could not be opened"
     }
 
     /// Whether opening the file starts something.

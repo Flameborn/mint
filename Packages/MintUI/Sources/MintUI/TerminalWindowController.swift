@@ -125,10 +125,6 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         ])
     }
 
-    func openLink() {
-        session.speaker.say(session.linkAtReview().map(LinkOpener.open) ?? "No link here")
-    }
-
     func showHistory() {
         let history = Array(session.history.reversed()), text = SpokenText(settings.value)
         guard !history.isEmpty else { return session.speaker.say("No command has finished yet") }
@@ -148,10 +144,8 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
                 copy(session.review.outputOfCommand().joined(separator: "\n"), "Copied")
             },
             .init(title: "Run Again") { [weak self] in
-                guard let session = self?.session else { return }
-                if let program = session.foregroundProgram { return session.speaker.say("\(program) is running") }
-                session.paste(history[$0].command)
-                session.type("")
+                guard let session = self?.session, let problem = session.run(history[$0].command) else { return }
+                session.speaker.say(problem)
             },
         ])
     }

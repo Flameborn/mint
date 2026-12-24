@@ -13,6 +13,8 @@ public struct FoundLink: Equatable, Sendable {
     public var text: String
     public var target: Target
     public var position: ScreenPosition
+    /// The program marked it as a link (OSC 8); others were found in the text.
+    public var isMarked = false
 
     /// With the real address where the text says something else: a program can write any text on a link.
     public var title: String {
@@ -61,7 +63,7 @@ public enum LinkFinder {
             let text = String(characters[start..<end]).trimmingCharacters(in: .whitespaces)
             if let url = URL(string: address) {
                 let target: FoundLink.Target = url.isFileURL ? .file(path: url.path(percentEncoded: false), line: nil) : .address(url)
-                found.append((start..<end, FoundLink(text: text, target: target, position: places[start])))
+                found.append((start..<end, FoundLink(text: text, target: target, position: places[start], isMarked: true)))
             }
             start = end
         }

@@ -42,7 +42,7 @@ One SwiftPM package per module, each depending only on those above it:
 | `Vendor/ghostty` | libghostty-vt, built by `build.sh` into an xcframework (`CGhosttyVT`). `VERSION` says how to update it |
 | `MintCore` | Value types all share: `ScreenSnapshot`, `KeyChord`, `CommandRegistry`, `MintSettings`, `SettingsStore` |
 | `MintTerminal` | `TerminalEngine` (the only code that calls the C engine), `PseudoTerminal`, `ShellLaunch` and the zsh and bash integration scripts |
-| `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `TriggerSet`, `SpokenText`, `StyleNames` |
+| `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `ActionFinder`, `TriggerSet`, `SpokenText`, `StyleNames` |
 | `MintSpeech` | `Speaker`, `SpeechQueue`, `SoundPlayer`, the two voices, `Announcement` (from Basil) |
 | `MintUI` | `TerminalSession`, `TerminalView`, windows, `BuiltinCommands`, `ListPanel` (every list window), menus, settings |
 | `App/` | `AppDelegate` and the UI test fixture |
@@ -67,6 +67,10 @@ Prompts, input and output are told apart cell by cell (`ScreenContent`) from the
 
 The list in `TerminalSession` belongs to Mint until the first move; nothing is sent, so typing on continues what was typed. In Fish a move sends Tab, Fish's own selection is read back from the screen, Return takes the item without running it, Escape restores the command. zsh and bash only print a list; Mint types what is missing (`insert`).
 
+### The action key
+
+`ActionFinder` says what a line of output names, starting from the folder its command ran in (`TerminalSession.LastCommand.folder`; `ReviewCursor.indexOfCommand` matches the screen with the history from the end). What can be done with it is the list `TargetActions`: the first that fits is the key's, all that fit are the menu. Text goes to the shell only through `TerminalSession.run` and `insertText`, which refuse control characters and a prompt that is not empty.
+
 ### VoiceOver
 
 - `TerminalView` is a text area that VoiceOver can explore, but posts no change notifications: Mint decides what is said, and VoiceOver would read over it.
@@ -80,4 +84,4 @@ Secure event input counts per process and affects the whole Mac: only `SecureInp
 
 ### UI tests
 
-`-MintUITest <shell>` (Debug only) gives the app its own settings and home folder, and records speech instead of speaking it. Tests read the record from the terminal's placeholder value. The runner types digits, "=", "/", "." and "-" as keypad keys, which review: leave them out of typed text. `SessionTests` in MintUI run whole sessions with a real zsh without the screen; prefer them.
+`-MintUITest <shell>` (Debug only) gives the app its own settings and home folder, and records speech instead of speaking it. Tests read the record from the terminal's placeholder value. The runner types digits, "=", "/", "." and "-" as keypad keys, which review: leave them out of typed text. `SessionTests` in MintUI run whole sessions with a real zsh without the screen; prefer them. The runner switches keyboard layouts, and with a layout that is not from Apple macOS may ask "Allow testmanagerd to enable ...", which takes the keys away: a test that then "never said" something shows it in its screen recording. Leave that dialog to the user.

@@ -28,7 +28,9 @@ Not checked yet, because no test can hear it:
 - Fish's suggestions: a sound, then the whole command with the suggestion. No list.
 - Tab completions: a virtual list ("1 of 3"), which takes the focus by itself after a pause. Up, Down, Return and Escape belong to it, letters and Space go to the shell. (Roadmap 0.2.)
 - First round: the working core. Triggers, sounds, links and the completion list come after feedback.
-- Building, releasing and signing work exactly as in Basil. Interoperability with Basil comes later.
+- Building, releasing and signing work exactly as in Basil.
+- An action key in the review cursor, with Shift a menu, "so you don't need to type as much if you choose to". On a folder it goes there in the shell. On a file it opens the default app, or the editor chosen in the settings when the output names a line. The menu always has the others.
+- Basil shows what Mint sends in its active pane, in the current tab.
 
 ## Decided by Claude (change if wrong)
 
@@ -42,6 +44,9 @@ Not checked yet, because no test can hear it:
 - In the completion list, Tab and Shift+Tab move too. The list opens after 0.4 s; typing on continues what was typed, not the item.
 - No sound but the alert for the bell, Glass for a long command (10 s) that ended elsewhere, and Tink for a suggestion.
 - Links: only web, mail and ftp addresses and documents are opened; what would run is shown in the Finder.
+- The action key takes what the review cursor is on, else the only thing in its line; with several it asks with a menu. An earlier command is typed without running it, a commit runs `git show`.
+- It runs commands only at an empty prompt. Without the shell's marks it types them and leaves Return to the user. Names with control characters are never typed. The output of ssh is not looked up on this Mac.
+- After typing something for the user, the review layer goes off; after going to a folder it stays on.
 - Triggers ask each time before they type. Notifications ask for permission when the first is due.
 - In a program without a followed part, what it changes by itself stays unread. In a followed part, lines that only scrolled are not read again.
 - Option types a symbol where the layout has an ASCII symbol there and no other way to type it with the same key (Hungarian: @, [, ], \\, |, #, and so on), else it is Alt.
@@ -56,5 +61,5 @@ Not checked yet, because no test can hear it:
 
 ## Open questions
 
-- Changes in Basil for 0.5 (Mint in its terminal list; a way to tell Basil to show a folder or file): do them in Basil's repository?
+- The action key: which keys? O and Cmd+Return, with Shift for the menu, were free. Return and keypad Enter were offered, but would move Back to the Cursor and the start of a selection.
 - Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

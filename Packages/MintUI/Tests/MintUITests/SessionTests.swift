@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import MintCore
 import MintReader
 import MintSpeech
@@ -9,7 +9,9 @@ import Testing
 /// A whole session with a real zsh: from what a program prints to what is said.
 @MainActor
 final class LiveSession {
-    let session: TerminalSession
+    /// Never shown.
+    let window: TerminalWindowController
+    var session: TerminalSession { window.session }
     private(set) var said: [String] = []
     private(set) var sounds: [String] = []
     private let home: URL
@@ -19,11 +21,16 @@ final class LiveSession {
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try Data("PS1='> '\n".utf8).write(to: home.appendingPathComponent(".zshrc"))
         let speaker = Speaker(settings: settings), player = SoundPlayer()
-        session = TerminalSession(settings: settings, speaker: speaker, sounds: player, columns: 80, rows: 24, version: "0", shell: "/bin/zsh")
+        _ = NSApplication.shared
+        let store = SettingsStore(defaults: UserDefaults(suiteName: home.appendingPathComponent("settings").path)!)
+        store.value = settings
+        let commands = MintCommands()
+        BuiltinCommands.register(in: commands)
+        window = try TerminalWindowController(settings: store, commands: commands, speaker: speaker, sounds: player,
+                                              launch: ShellLaunch(shell: "/bin/zsh", folder: home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]), version: "0")
         speaker.recorder = { [weak self] text, _ in self?.said.append(text) }
         player.recorder = { [weak self] in self?.sounds.append($0) }
         session.isActive = true
-        try session.start(ShellLaunch(shell: "/bin/zsh", folder: home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]), columns: 80, rows: 24)
     }
 
     func wait(_ what: String, seconds: Double = 8, until done: () -> Bool) async throws {
@@ -97,6 +104,64 @@ struct SessionTests {
             #expect(live.session.history.map(\.status) == [1])
             #expect(live.session.review.moveToCommand(fromEnd: 1).contains("echo three"))
         }
+    }
+
+    @Test func actionKeyGoesToFoldersAndOpensFiles() async throws {
+        var opened: [URL] = [], shown: [URL] = []
+        LinkOpener.opener = { opened.append($0); return true }
+        LinkOpener.revealer = { shown.append($0) }
+        try await LiveSession.run { live in
+            let session = live.session, window = live.window
+            /// The review cursor on the last place with this text.
+            @MainActor func find(_ text: String) {
+                session.review.reset()
+                #expect(session.review.search(text, -1) != "Not found")
+            }
+            session.type("mkdir -p 'My Files/inner'; cd 'My Files'; touch a.txt go.command; clear")
+            try await live.wait("the files") { session.history.count == 1 && session.localFolder?.hasSuffix("/My Files") == true }
+            session.type("ls")
+            try await live.wait("the list") { session.history.count == 2 }
+            // The names stay those of the folder that was listed.
+            session.type("cd /")
+            try await live.wait("the move") { session.history.count == 3 && session.localFolder == "/" }
+            find("a.txt")
+            window.act()
+            #expect(live.said.last == "Opening" && opened.map(\.lastPathComponent) == ["a.txt"])
+            find("go.command")
+            window.act()
+            #expect(live.said.last?.hasPrefix("This would run") == true && shown.map(\.lastPathComponent) == ["go.command"])
+            #expect(opened.count == 1)
+            find("inner")
+            window.act()
+            #expect(live.said.last == "Going to inner")
+            try await live.wait("the folder") { session.localFolder?.hasSuffix("/My Files/inner") == true }
+            // What is typed already must not run with it.
+            _ = session.insertText("echo half")
+            try await live.wait("the text") { session.engine.snapshot().rows.contains { $0.trimmedText == "> echo half" } }
+            #expect(session.run("cd /") == "The command line is not empty")
+            #expect(session.insertText("a\nb")?.contains("control characters") == true)
+        }
+    }
+
+    @Test func actionKeyIsRefusedWhileAProgramRuns() async throws {
+        try await LiveSession.run { live in
+            live.session.type("cat")
+            try await live.wait("cat") { live.session.foregroundProgram == "cat" }
+            #expect(live.session.run("cd /") == "cat is running")
+        }
+    }
+
+    @Test func editorCommands() {
+        #expect(Editors.command("vim +{line} {file}", file: "/a b/x.c", line: 12) == "vim +12 /a\\ b/x.c")
+        #expect(Editors.command("nano", file: "/x", line: nil) == "nano /x")
+        var s = MintSettings()
+        s.editor = Editors.inTerminal
+        s.editorCommand = "vim +{line} {file}"
+        let titles = TargetActions.fitting(.file(path: "/etc/hosts", line: 3), s).map(\.title)
+        #expect(titles.first == "Open Line 3 in vim" && titles.contains("Open"))
+        s.editor = ""
+        #expect(TargetActions.fitting(.file(path: "/etc/hosts", line: 3), s).first?.title == "Open")
+        #expect(TargetActions.fitting(.folder("/etc"), s).first?.title == "Go There")
     }
 
     @Test func progressIsToldInSteps() async throws {

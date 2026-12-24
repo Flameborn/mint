@@ -22,6 +22,8 @@ final class TerminalSession {
         var command: String
         var status: Int?
         var seconds: TimeInterval
+        /// Where it was started, when that is on this Mac.
+        var folder: String?
     }
 
     let engine: TerminalEngine
@@ -47,7 +49,7 @@ final class TerminalSession {
     private var allSettings: MintSettings
     private var program: String
     private var triggers: TriggerSet
-    private var running: (command: String, start: Date)?
+    private var running: (command: String, start: Date, folder: String?)?
     /// A finished command whose status waits for the prompt, which may show it.
     private var ended: (status: Int?, prompt: String, promptIsDone: Bool)?
     private var statusReading = ExitStatusReading()
@@ -142,12 +144,18 @@ final class TerminalSession {
 
     var foregroundProgram: String? { pty?.foregroundProgram }
 
+    /// As shells report it. Foundation's calls can ask the network and wait for it.
+    private static var hostName: String {
+        var name = [CChar](repeating: 0, count: 256)
+        gethostname(&name, name.count - 1)
+        return name.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+    }
+
     /// Where a new window of this one starts: the shell's folder, when it is on this Mac.
     var localFolder: String? {
         guard let folder, let url = URL(string: folder), url.isFileURL || !folder.contains("://") else { return nil }
         let host = url.host() ?? ""
-        guard host.isEmpty || host == "localhost" || host == ProcessInfo.processInfo.hostName || host + ".local" == ProcessInfo.processInfo.hostName
-                || host == Host.current().localizedName else { return nil }
+        guard host.isEmpty || host == "localhost" || host == Self.hostName || host + ".local" == Self.hostName else { return nil }
         let path = url.path(percentEncoded: false)
         return FileManager.default.fileExists(atPath: path) ? path : nil
     }
@@ -204,12 +212,12 @@ final class TerminalSession {
         case .promptStarted: break
         case .inputStarted: ended?.promptIsDone = true
         case .commandStarted(let command):
-            running = (command, Date())
+            running = (command, Date(), localFolder)
             progress = ProgressSteps()
         case .commandEnded(let status):
             // Shells also report an end without a command, after Return on an empty line.
             guard let running else { break }
-            lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start))
+            lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start), folder: running.folder)
             self.running = nil
             ended = (status, "", false)
             commandEnded(lastCommand!)
@@ -466,14 +474,47 @@ final class TerminalSession {
         return LinkFinder.links(in: engine, rows: max(0, last - 2000)..<last, folder: localFolder).reversed()
     }
 
-    /// The link the review cursor is on, else the first in its line.
-    func linkAtReview() -> FoundLink? {
-        let here = review.position
-        var first = here.row, last = here.row
-        while first > 0, engine.rows(first - 1..<first).first?.wraps == true { first -= 1 }
-        while last + 1 < engine.totalRows, engine.rows(last..<last + 1).first?.wraps == true { last += 1 }
-        let links = LinkFinder.links(in: engine, rows: first..<last + 1, folder: localFolder)
-        return links.last { $0.position <= here } ?? links.first
+    /// What the action key has here. Names count from the folder the command ran in, not from where
+    /// the shell is by now.
+    func actionsAtReview() -> (here: FoundAction?, all: [FoundAction]) {
+        var commands = history
+        if let running { commands.append(LastCommand(command: running.command, status: nil, seconds: 0, folder: running.folder)) }
+        let command = review.indexOfCommand(in: commands.map(\.command)).map { commands[$0] }
+        // In a full-screen program there are no earlier commands to look at.
+        let owner = engine.isAlternateScreen ? commands.last : command
+        return review.actions(ActionFinder(command: owner?.command ?? "", folder: owner?.folder ?? localFolder, headers: review.headersAbove), command: command?.command)
+    }
+
+    // MARK: Typing for the user. Each returns what stands in the way, or nil when it was done.
+
+    /// Runs a command at the prompt, but only at an empty one: what is there already must not run with it.
+    func run(_ command: String) -> String? {
+        if let problem = insertionProblem(command) { return problem }
+        if let program = foregroundProgram { return "\(program) is running" }
+        guard running == nil else { return "A command is running" }
+        let line = InputLine(engine.snapshot())
+        guard line.isMarked else {
+            // Without the shell's marks nobody knows whether something was typed.
+            paste(command)
+            return "Typed, Return runs it"
+        }
+        guard line.text.trimmingCharacters(in: .whitespaces).isEmpty, engine.rows(engine.cursor.row..<engine.cursor.row + 1).first?.cells.contains(where: { $0.content == .prompt }) == true
+        else { return "The command line is not empty" }
+        type(command)
+        return nil
+    }
+
+    /// Puts text at the cursor, to go on typing.
+    func insertText(_ text: String) -> String? {
+        if let problem = insertionProblem(text) { return problem }
+        paste(text)
+        return nil
+    }
+
+    private func insertionProblem(_ text: String) -> String? {
+        if hasEnded { return "The shell has ended" }
+        // Names are untrusted: one with a line end or an escape sequence in it could run something.
+        return text.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "It has control characters, so it is not typed" : nil
     }
 
     /// The exit status, once the whole prompt was read and did not say it.

@@ -10,6 +10,7 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 - **Colour tracking.** Many programs show the chosen item of a menu only by its colour. Mint compares colours before and after a key and reads the item that got the highlight.
 - **Fish.** Suggestions are announced with a sound and then the whole command, and are never confused with what you typed. Moving through the completions reads each one. zsh and bash work as well, with their integration loaded by Mint itself; your own configuration files are not changed.
 - **Exit status.** Failed commands say their status by themselves, unless your prompt already shows it. Cmd+E reads the last command, its status and how long it took.
+- **An action key.** Point the review cursor at something in the output and press O in the review layer, or Cmd+Return. A folder: the shell goes there. A file: it opens, at its line in your editor if the output names one. An address opens, an earlier command is typed again, a commit is shown. With Shift a menu has everything else, such as Show in Basil, a new tab there, or typing or copying the path. It knows the names that `ls`, Git, grep and compilers print, also from a folder you have left since.
 - **Completions as a list.** After Tab, Up and Down go through the completions ("git status, Show the working tree status, 2 of 3"), Return takes one, Escape closes the list. Any letter goes back to the shell.
 - **Links, search, history.** Lists of the links and files on the screen and of the tab's commands, each filtered by typing; search in the scrollback.
 - **Sounds, triggers and watching.** A sound or words for events such as the bell or a long command that ended. Triggers do things when a line matches. Or ask once: tell me when it ends, when it prints this, when it is quiet.
@@ -90,7 +91,8 @@ Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While
 | Comma, Dot | earlier, later match of the search |
 | E, Shift+E | previous, next error or warning |
 | P, N | previous, next command |
-| L, O, H | links, open the link here, commands of this tab |
+| O, Shift+O | open or go to what is here, a menu of all actions |
+| L, H | links, commands of this tab |
 | V, Shift+V, X | read, follow, silence this part of a split screen |
 | 1 to 9, Shift+1 to 9 | read a marked place (twice: read it when it changes), mark the line |
 | A, W | colours and style, position |
@@ -110,7 +112,8 @@ Anywhere:
 | Shift+Page Up, Shift+Page Down, Shift+Home, Shift+End | review by page, top, bottom |
 | Cmd+F, Cmd+Option+Left, Cmd+Option+Right | search, earlier, later match |
 | Cmd+Shift+Up, Cmd+Shift+Down | previous, next error or warning |
-| Cmd+Shift+L, Cmd+Return | links, open the link at the review cursor |
+| Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
+| Cmd+Shift+L | links |
 | Cmd+Shift+H, Cmd+Shift+P | commands of this tab, everything Mint can do |
 | Cmd+Shift+E, Cmd+Shift+F, Cmd+Shift+I | tell me when it ends, when it prints a text, when it is quiet |
 | Cmd+Shift+R, Cmd+Shift+Y | read this part of the screen, summary of the output |

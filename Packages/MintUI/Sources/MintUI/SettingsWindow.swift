@@ -23,6 +23,7 @@ public final class SettingsWindowController: NSWindowController {
         add("Sounds", SoundSettingsView(store: settings))
         add("Triggers", TriggerSettingsView(store: settings))
         add("Programs", ProgramSettingsView(store: settings))
+        add("Editor", EditorSettingsView(store: settings))
         add("Terminal", TerminalSettingsView(store: settings))
         add("Keys", KeySettings(model: KeysModel(registry: commands)).padding())
         let window = SettingsNSWindow(contentViewController: tabs)
@@ -255,6 +256,30 @@ struct TerminalSettingsView: View {
                 Switch("Programs may put text on the clipboard", $store.value.programsMaySetClipboard)
                 Switch("Ask before pasting text that can run commands", $store.value.warnsOnUnsafePaste)
             }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct EditorSettingsView: View {
+    @Bindable var store: SettingsStore
+
+    var body: some View {
+        Form {
+            Picker("Open files at a line in", selection: Binding(get: { store.value.editor }, set: {
+                store.value.editor = $0
+                if $0 == Editors.inTerminal, store.value.editorCommand.isEmpty { store.value.editorCommand = "vim +{line} {file}" }
+            })) {
+                Text("No editor").tag("")
+                ForEach(Editors.all.filter { Editors.url($0) != nil || $0.id == store.value.editor }) { Text($0.name).tag($0.id) }
+                Text("A command in the terminal").tag(Editors.inTerminal)
+                Text("Another command").tag(Editors.custom)
+            }
+            if [Editors.inTerminal, Editors.custom].contains(store.value.editor) {
+                Field("Command of the editor") { TextField("", text: $store.value.editorCommand, prompt: Text(verbatim: "vim +{line} {file}")) }
+            }
+            Text(verbatim: "For places such as main.c:12 in the output. {file} and {line} are filled in. Other files open in their default app.")
+                .foregroundStyle(Color.primary.opacity(0.85))
         }
         .formStyle(.grouped)
     }

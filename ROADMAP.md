@@ -22,7 +22,7 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Sounds and words for the bell, success, failure, long commands, other tabs, edges, suggestions and completions
 - Search in the scrollback, with counted matches
 - Settings per program
-- Still open: opening a file at its line in an editor of your choice
+- The action key with its menu: folders, files (at their line in an editor), addresses, commands and commits
 
 ## 0.3: triggers and watching (built, waiting for feedback)
 
@@ -44,9 +44,10 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 
 ## 0.5: together with Basil (Mint's side begun)
 
-- Mint opens a window in a folder it is handed, which is how Basil starts terminals. Until Basil lists Mint, choose Custom command there with `open -a Mint {dir}`
+- Mint opens a window in a folder it is handed, which is how Basil starts terminals. Basil lists it among its terminals
 - Files dropped or pasted from Basil or the Finder become quoted names
-- Still open, with changes in Basil: Mint in its list of terminals; going to the shell's folder or a file in Basil from Mint
+- Show in Basil, in the menu of the action key
+- Still open: a key that shows the shell's folder in Basil
 - Shared look, sounds, voice settings and key names
 - Mint as Basil's terminal for its command line, by a documented interface that other apps can use too
 

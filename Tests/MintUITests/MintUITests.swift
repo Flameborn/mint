@@ -182,6 +182,24 @@ final class MintUITests: XCTestCase {
         waitForSpeech(terminal, "Exit status 0, echo")
     }
 
+    /// The menu of the action key on a folder that ls printed; its first item goes there.
+    @MainActor func testActionMenu() throws {
+        let terminal = launch()
+        waitForSpeech(terminal, "percent")
+        app.typeText("mkdir docs\n")
+        app.typeText("ls\n")
+        waitForSpeech(terminal, "docs")
+        app.typeKey("r", modifierFlags: .command)
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey("o", modifierFlags: .shift)
+        let item = app.menuItems["Go There"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.menuItems["Show in the Finder"].exists && app.menuItems["Copy the Path"].exists)
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.enter, modifierFlags: [])
+        waitForSpeech(terminal, "Going to docs")
+    }
+
     @MainActor func testTriggerSettings() throws {
         _ = launch()
         app.typeKey(",", modifierFlags: .command)
@@ -200,7 +218,7 @@ final class MintUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         let window = app.windows["settings"]
         XCTAssertTrue(window.steppers["Rate"].waitForExistence(timeout: 5), app.debugDescription)
-        for tab in ["Voice", "Reading", "Sounds", "Triggers", "Programs", "Terminal", "Keys"] {
+        for tab in ["Voice", "Reading", "Sounds", "Triggers", "Programs", "Editor", "Terminal", "Keys"] {
             let button = app.radioButtons[tab].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 5), tab)
             button.click()

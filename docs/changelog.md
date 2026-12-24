@@ -13,6 +13,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - At password prompts each key says star. Secure keyboard entry (Settings, Terminal) can keep other apps from seeing what you type, at password prompts or always.
 - Choose the shell from the ones registered on your Mac, or enter the path of another.
 - Tab completions are a list: Up and Down read each with its command and place ("2 of 3"), Return takes it, Escape closes.
+- The action key (O in the review layer, or Cmd+Return) opens or goes to what the review cursor is on: folders and files that ls, Git, grep and others print, addresses, earlier commands and commits. With Shift it opens a menu of everything that can be done there, also with the word and the line. Files open at their line in the editor you choose in Settings, Editor.
+- Show in Basil goes to a folder or file in Basil (needs a version of Basil newer than 1.2.0).
 - Lists of links and files (Cmd+Shift+L), of the tab's commands (Cmd+Shift+H) and of everything Mint can do (Cmd+Shift+P). Files that would run a program are shown in their folder, not opened.
 - Search in the scrollback (Cmd+F), and keys to the previous and next error or warning.
 - Sounds and words for events, triggers for lines that match, and settings for single programs, all in Settings.

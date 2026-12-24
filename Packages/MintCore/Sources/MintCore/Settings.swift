@@ -86,6 +86,10 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var programsMaySetClipboard = true
     public var warnsOnUnsafePaste = true
     public var secureKeyboardEntry: SecureKeyboardEntry = .off
+    /// The editor for files whose line is known: an ID of `Editors` in MintUI, "terminal", "custom", or empty.
+    public var editor = ""
+    /// For "terminal" and "custom", with {file} and {line}.
+    public var editorCommand = ""
     // Rules
     /// Changes to `FeedbackEvent.standard`, by the event's name.
     public var feedback: [String: Feedback] = [:]
@@ -130,6 +134,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.programsMaySetClipboard, \.programsMaySetClipboard, &s)
         read(.warnsOnUnsafePaste, \.warnsOnUnsafePaste, &s)
         read(.secureKeyboardEntry, \.secureKeyboardEntry, &s)
+        read(.editor, \.editor, &s)
+        read(.editorCommand, \.editorCommand, &s)
         read(.feedback, \.feedback, &s)
         read(.longCommand, \.longCommand, &s)
         read(.progress, \.progress, &s)

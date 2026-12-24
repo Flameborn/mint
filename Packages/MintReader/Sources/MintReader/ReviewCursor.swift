@@ -6,7 +6,7 @@ import MintTerminal
 /// its text while the terminal scrolls.
 @MainActor
 public final class ReviewCursor {
-    private let engine: TerminalEngine
+    let engine: TerminalEngine
     private var mark: TextMark?
     /// Where a selection was started.
     private var anchor: TextMark?
@@ -106,6 +106,10 @@ public final class ReviewCursor {
         guard let word = words(row).first(where: { $0.contains(position.column) }) else { return "" }
         return row.text(from: word.lowerBound, to: word.upperBound)
     }
+
+    /// As they are on the screen, not as they are read.
+    public var plainWord: String { currentWord() }
+    public var plainLine: String { row(position.row).trimmedText.trimmingCharacters(in: .whitespaces) }
 
     public func word(spelled: Bool = false) -> String {
         let text = currentWord(), spoken = SpokenText(settings)

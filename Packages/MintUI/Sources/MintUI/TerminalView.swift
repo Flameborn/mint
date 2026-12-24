@@ -234,6 +234,13 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         }
     }
 
+    /// Below the review cursor, for its menu.
+    var reviewCursorPoint: NSPoint {
+        let position = session.review.position, visible = session.engine.visibleRows
+        let area = rect(row: position.row - visible.lowerBound, column: position.column)
+        return NSPoint(x: area.minX.clamped(to: 0...bounds.width), y: area.maxY.clamped(to: 0...bounds.height))
+    }
+
     /// For people watching: a box around the character the review cursor is on.
     private func drawReviewCursor(in context: CGContext) {
         guard isReviewing else { return }
