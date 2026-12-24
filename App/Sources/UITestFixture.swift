@@ -24,8 +24,8 @@ struct UITestFixture {
         #endif
     }
 
-    func launch(version: String) -> ShellLaunch {
-        ShellLaunch(shell: shell, folder: home.path, version: version,
+    func launch(folder: String?, version: String) -> ShellLaunch {
+        ShellLaunch(shell: shell, folder: folder ?? home.path, version: version,
                     base: ["HOME": home.path, "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "USER": "tester"])
     }
 }

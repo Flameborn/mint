@@ -11,6 +11,9 @@ public enum TerminalEvent: Sendable, Equatable {
     case folderChanged(String)
     case notification(title: String, body: String)
     case clipboardWrite(String)
+    /// A program reports how far it is (OSC 9;4): nil without a number, and whether it failed.
+    case progress(Int?, failed: Bool)
+    case progressEnded
     case promptStarted
     case inputStarted
     case commandStarted(String)
@@ -579,6 +582,12 @@ public final class TerminalEngine: @unchecked Sendable {
             }
         }
         set(GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, prompt)
+        let progress: GhosttyTerminalProgressReportFn = { _, data, report in
+            guard let report = report?.pointee else { return }
+            sinkOf(data).events.append(report.state == GHOSTTY_TERMINAL_PROGRESS_STATE_REMOVE ? .progressEnded
+                : .progress(report.progress < 0 ? nil : Int(report.progress), failed: report.state == GHOSTTY_TERMINAL_PROGRESS_STATE_ERROR))
+        }
+        set(GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, progress)
         // Programs may set the clipboard (OSC 52) when the user allows it. Reading it is never
         // answered with its contents: any program, also one on a server, could ask.
         let clipboard: GhosttyTerminalClipboardWriteFn = { _, data, write in

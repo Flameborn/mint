@@ -136,7 +136,7 @@ final class MintUITests: XCTestCase {
     @MainActor func testPasswordsSayStar() throws {
         let terminal = launch()
         waitForSpeech(terminal, "percent")
-        // No digits: the test runner types them on the numeric keypad, which reviews.
+        // No digits, slashes or dots: the test runner types them on the numeric keypad, which reviews.
         app.typeText("stty -echo; read x; stty echo; echo done; false\n")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         app.typeText("xy\n")
@@ -159,12 +159,48 @@ final class MintUITests: XCTestCase {
         XCTAssertTrue(window.textFields["Path of the shell"].waitForExistence(timeout: 5), window.debugDescription)
     }
 
+    @MainActor func testListsOfLinksAndCommands() throws {
+        let terminal = launch()
+        waitForSpeech(terminal, "percent")
+        app.typeText("echo mailto:me\n")
+        waitForSpeech(terminal, "mailto")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        app.typeKey("l", modifierFlags: [.command, .shift])
+        let list = app.windows["list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        XCTAssertTrue(list.tables["Links"].staticTexts["mailto:me"].firstMatch.exists, list.debugDescription)
+        try audit(list)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(list.waitForNonExistence(timeout: 5))
+        // Symbols that the keyboard layout has on Option are typed, not sent as Alt.
+        app.typeText("echo a@b\n")
+        waitForText(terminal, "\na@b\n")
+        // The palette runs a command by its name.
+        app.typeKey("p", modifierFlags: [.command, .shift])
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        app.typeText("exit status\n")
+        waitForSpeech(terminal, "Exit status 0, echo")
+    }
+
+    @MainActor func testTriggerSettings() throws {
+        _ = launch()
+        app.typeKey(",", modifierFlags: .command)
+        let window = app.windows["settings"]
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        window.radioButtons["Triggers"].firstMatch.click()
+        window.buttons["Add Trigger"].click()
+        XCTAssertTrue(window.textFields["Text or pattern"].waitForExistence(timeout: 5), window.debugDescription)
+        try audit(window)
+        window.buttons["Remove Trigger"].click()
+        XCTAssertTrue(window.textFields["Text or pattern"].waitForNonExistence(timeout: 5))
+    }
+
     @MainActor func testSettingsPassAccessibilityAudit() throws {
         _ = launch()
         app.typeKey(",", modifierFlags: .command)
         let window = app.windows["settings"]
         XCTAssertTrue(window.steppers["Rate"].waitForExistence(timeout: 5), app.debugDescription)
-        for tab in ["Voice", "Reading", "Terminal", "Keys"] {
+        for tab in ["Voice", "Reading", "Sounds", "Triggers", "Programs", "Terminal", "Keys"] {
             let button = app.radioButtons[tab].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 5), tab)
             button.click()

@@ -187,20 +187,118 @@ public final class ReviewCursor {
 
     /// The output of the command the review cursor is in or right behind.
     public func outputOfCommand() -> [String] {
+        var lines = engine.rows(outputRows).map { row in
+            row.cells.filter { $0.content == .output && !$0.isWideTail }.map { $0.text.isEmpty ? " " : $0.text }.joined().trimmingTrailingSpaces
+        }
+        while lines.last?.isEmpty == true { lines.removeLast() }
+        return lines
+    }
+
+    private var outputRows: Range<Int> {
         var index = position.row
         func isCommand(_ i: Int) -> Bool { row(i).cells.contains { $0.content == .prompt } }
         if index > 0, isCommand(index), !row(index).cells.contains(where: { $0.content == .input }) || index == engine.cursor.row { index -= 1 }
         while index > 0, !isCommand(index) { index -= 1 }
-        var lines: [String] = []
-        index += 1
-        let last = lastRow
-        while index <= last, !isCommand(index) {
-            let text = row(index).cells.filter { $0.content == .output && !$0.isWideTail }.map { $0.text.isEmpty ? " " : $0.text }.joined()
-            lines.append(text.trimmingTrailingSpaces)
-            index += 1
+        let start = index + 1, last = lastRow
+        var end = start
+        while end <= last, !isCommand(end) { end += 1 }
+        return min(start, end)..<end
+    }
+
+    /// "120 lines, 2 errors, 1 warning".
+    public func outputSummary() -> String {
+        let rows = engine.rows(outputRows)
+        let severities = rows.compactMap(Severity.init)
+        func part(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        let lines = outputOfCommand().count
+        if lines == 0 { return "No output" }
+        let errors = severities.count { $0 == .error }, warnings = severities.count { $0 == .warning }
+        return [part(lines, "line"), errors > 0 ? part(errors, "error") : "", warnings > 0 ? part(warnings, "warning") : ""]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// To the next line, up or down, that tells of an error or a warning.
+    public func moveProblem(_ delta: Int) -> String {
+        find(delta) { Severity($0) != nil } ?? (delta < 0 ? "No earlier problem" : "No later problem")
+    }
+
+    /// Goes to the next line that `matches` and reads it; nil when there is none.
+    private func find(_ delta: Int, _ matches: (ScreenRow) -> Bool) -> String? {
+        let last = lastRow, chunk = 500
+        var index = position.row + delta
+        while index >= 0, index <= last {
+            let range = delta < 0 ? max(0, index - chunk + 1)..<index + 1 : index..<min(last, index + chunk - 1) + 1
+            let rows = engine.rows(range)
+            if let hit = delta < 0 ? rows.lastIndex(where: matches) : rows.firstIndex(where: matches) {
+                move(to: ScreenPosition(row: range.lowerBound + hit, column: 0))
+                return line()
+            }
+            index = delta < 0 ? range.lowerBound - 1 : range.upperBound
         }
-        while lines.last?.isEmpty == true { lines.removeLast() }
-        return lines
+        return nil
+    }
+
+    // MARK: Searching
+
+    /// The next line up or down that has `text`, with its number among all that do.
+    public func search(_ text: String, _ delta: Int) -> String {
+        let rows = engine.rows(0..<lastRow + 1).enumerated().filter { $0.element.text().localizedCaseInsensitiveContains(text) }.map(\.offset)
+        guard !rows.isEmpty else { return "Not found" }
+        let here = position.row
+        guard let index = delta < 0 ? rows.lastIndex(where: { $0 < here }) : rows.firstIndex(where: { $0 > here }) else {
+            return "No \(delta < 0 ? "earlier" : "later") match, \(rows.count) in all"
+        }
+        let found = row(rows[index])
+        let column = found.text().range(of: text, options: .caseInsensitive).map { found.text().distance(from: found.text().startIndex, to: $0.lowerBound) }
+        move(to: ScreenPosition(row: rows[index], column: found.column(ofCharacter: column ?? 0)))
+        return "\(line()), \(index + 1) of \(rows.count)"
+    }
+
+    /// To the `count`th command line from the end (1 is the last one that was run).
+    public func moveToCommand(fromEnd count: Int) -> String {
+        var left = count, index = engine.cursor.row
+        while index > 0 {
+            index -= 1
+            let cells = row(index).cells
+            if cells.contains(where: { $0.content == .prompt }), cells.contains(where: { $0.content == .input && !$0.text.isEmpty }) { left -= 1 }
+            if left == 0 {
+                move(to: ScreenPosition(row: index, column: 0))
+                return line()
+            }
+        }
+        return "No longer in the scrollback"
+    }
+
+    public func move(toLink link: FoundLink) -> String {
+        move(to: link.position)
+        return line()
+    }
+
+    // MARK: Tables
+
+    /// To the next cell of the table the review cursor is in: across says the column's title too,
+    /// up and down stays in the column.
+    public func moveCell(across: Int, down: Int) -> String {
+        let here = position, last = lastRow
+        func belongs(_ i: Int) -> Bool {
+            let row = row(i)
+            return !row.isBlank && !row.cells.contains { $0.content != .output }
+        }
+        guard belongs(here.row) else { return "No table" }
+        var top = here.row, bottom = here.row
+        while top > 0, here.row - top < 500, belongs(top - 1) { top -= 1 }
+        while bottom < last, bottom - here.row < 500, belongs(bottom + 1) { bottom += 1 }
+        let rows = engine.rows(top..<bottom + 1)
+        guard let table = TextTable(rows) else { return "No table" }
+        let column = table.column(at: here.column) + across, target = here.row + down
+        if column < 0 { return "Start" }
+        if column >= table.columns.count { return "End" }
+        if target < top { return "Top" }
+        if target > bottom { return "Bottom" }
+        move(to: ScreenPosition(row: target, column: table.columns[column].lowerBound))
+        let text = SpokenText(settings).line(table.cell(rows[target - top], column)), cell = text.isEmpty ? "blank" : text
+        if across != 0, let header = table.header, target != top { return "\(header[column]), \(cell)" }
+        return cell
     }
 
     // MARK: Looks and places

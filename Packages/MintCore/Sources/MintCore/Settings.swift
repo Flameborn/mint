@@ -65,7 +65,6 @@ public struct MintSettings: Codable, Sendable, Equatable {
     /// Follows the highlighted item of menus and lists by its colours.
     public var tracksHighlight = true
     public var speaksSuggestions = true
-    public var suggestionSound = true
     /// How long typing has to pause before a suggestion is spoken, in seconds.
     public var suggestionDelay = 0.5
     /// Tab completions are a list that takes the arrow keys, Return and Escape.
@@ -87,6 +86,15 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var programsMaySetClipboard = true
     public var warnsOnUnsafePaste = true
     public var secureKeyboardEntry: SecureKeyboardEntry = .off
+    // Rules
+    /// Changes to `FeedbackEvent.standard`, by the event's name.
+    public var feedback: [String: Feedback] = [:]
+    /// A command is long from this many seconds.
+    public var longCommand = 10.0
+    public var progress: ProgressReading = .tenPercent
+    public var colorReading: ColorReading = .none
+    public var programRules: [ProgramRule] = []
+    public var triggers: [Trigger] = []
     // Keys
     public var keyBindings: [KeyBindingOverride] = []
 
@@ -108,7 +116,6 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.saysCapitals, \.saysCapitals, &s)
         read(.tracksHighlight, \.tracksHighlight, &s)
         read(.speaksSuggestions, \.speaksSuggestions, &s)
-        read(.suggestionSound, \.suggestionSound, &s)
         read(.suggestionDelay, \.suggestionDelay, &s)
         read(.usesCompletionList, \.usesCompletionList, &s)
         read(.completionDelay, \.completionDelay, &s)
@@ -123,6 +130,12 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.programsMaySetClipboard, \.programsMaySetClipboard, &s)
         read(.warnsOnUnsafePaste, \.warnsOnUnsafePaste, &s)
         read(.secureKeyboardEntry, \.secureKeyboardEntry, &s)
+        read(.feedback, \.feedback, &s)
+        read(.longCommand, \.longCommand, &s)
+        read(.progress, \.progress, &s)
+        read(.colorReading, \.colorReading, &s)
+        read(.programRules, \.programRules, &s)
+        read(.triggers, \.triggers, &s)
         read(.keyBindings, \.keyBindings, &s)
         s.suggestionDelay = s.suggestionDelay.clamped(to: 0.1...5)
         s.completionDelay = s.completionDelay.clamped(to: 0...3)

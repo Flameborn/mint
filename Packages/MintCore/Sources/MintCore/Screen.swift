@@ -104,3 +104,16 @@ extension String {
         return String(view)
     }
 }
+
+extension ScreenRow {
+    /// The cell where the character with this number in `text()` stands.
+    public func column(ofCharacter index: Int) -> Int {
+        var left = index
+        for (column, cell) in cells.enumerated() where !cell.isWideTail {
+            let count = cell.text.isEmpty ? 1 : cell.text.count
+            if left < count { return column }
+            left -= count
+        }
+        return max(0, cells.count - 1)
+    }
+}

@@ -10,7 +10,7 @@ import MintReader
 /// ask for things (S for the exit status). No other key does anything.
 @MainActor
 public enum BuiltinCommands {
-    public static let menus = ["Shell", "Edit", "Review", "Speech"]
+    public static let menus = ["Shell", "Edit", "Review", "Screen", "Speech", "Watch"]
 
     public static func register(in registry: MintCommands) {
         func add(_ id: CommandID, _ title: String, _ menu: String, _ keys: [KeyChord] = [], review: [KeyChord] = [],
@@ -23,6 +23,8 @@ public enum BuiltinCommands {
         // Shell
         add("window.new", "New Window", "Shell", [key("n", .command)]) { $0.openWindow?($0.session.localFolder, nil) }
         add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.openWindow?($0.session.localFolder, $0.window) }
+        add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }
+        add("history.show", "Commands of This Tab...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }
         add("window.close", "Close", "Shell", [key("w", .command)]) { $0.window?.performClose(nil) }
 
         // Edit
@@ -88,7 +90,36 @@ public enum BuiltinCommands {
         add("review.style", "Colours and Style", "Review", [pad("0")], review: [key("a")]) { $0.session.speaker.say($0.session.review.style()) }
         add("review.place", "Position", "Review", [pad(".")], review: [key("w")]) { $0.session.speaker.say($0.session.review.place()) }
 
+        add("review.search", "Search...", "Review", [key("f", .command)]) { $0.search() }
+        add("review.searchUp", "Earlier Match", "Review", [KeyChord(.left, [.command, .option])], review: [key(",")]) { $0.searchNext(-1) }
+        add("review.searchDown", "Later Match", "Review", [KeyChord(.right, [.command, .option])], review: [key(".")]) { $0.searchNext(1) }
+        add("review.previousProblem", "Previous Error or Warning", "Review", [KeyChord(.up, [.command, .shift])], review: [key("e")]) { $0.answer($0.session.review.moveProblem(-1)) }
+        add("review.nextProblem", "Next Error or Warning", "Review", [KeyChord(.down, [.command, .shift])], review: [key("e", .shift)]) { $0.answer($0.session.review.moveProblem(1)) }
+        add("review.cellLeft", "Previous Table Cell", "Review", [], review: [KeyChord(.left, .shift)]) { $0.answer($0.session.review.moveCell(across: -1, down: 0)) }
+        add("review.cellRight", "Next Table Cell", "Review", [], review: [KeyChord(.right, .shift)]) { $0.answer($0.session.review.moveCell(across: 1, down: 0)) }
+        add("review.cellUp", "Table Cell Above", "Review", [], review: [KeyChord(.up, .shift)]) { $0.answer($0.session.review.moveCell(across: 0, down: -1)) }
+        add("review.cellDown", "Table Cell Below", "Review", [], review: [KeyChord(.down, .shift)]) { $0.answer($0.session.review.moveCell(across: 0, down: 1)) }
+        add("links.show", "Links...", "Review", [key("l", [.command, .shift])], review: [key("l")]) { $0.showLinks() }
+        add("links.open", "Open Link", "Review", [KeyChord(.enter, .command)], review: [key("o")]) { $0.openLink() }
+
+        // Screen
+        add("region.read", "Read This Part of the Screen", "Screen", [key("r", [.command, .shift])], review: [key("v")]) { $0.session.speaker.say(lines: $0.session.readRegion(), interrupting: true) }
+        add("region.follow", "Follow Only This Part", "Screen", [], review: [key("v", .shift)]) { $0.session.speaker.say($0.session.followRegion()) }
+        add("region.silence", "Silence This Part", "Screen", [], review: [key("x")]) { $0.session.speaker.say($0.session.silenceRegion()) }
+        for n in 1...9 {
+            add(CommandID(rawValue: "place.read\(n)"), "Read Place \(n), Twice Follows It", "Screen", [key("\(n)", [.command, .option])], review: [key("\(n)")]) {
+                $0.session.speaker.say($0.session.readPlace(n, toggleFollowing: $0.isRepeated))
+            }
+            add(CommandID(rawValue: "place.mark\(n)"), "Mark Line as Place \(n)", "Screen", [], review: [key("\(n)", .shift)]) { $0.session.speaker.say($0.session.markPlace(n)) }
+        }
+
+        // Watch
+        add("watch.end", "Tell Me When the Command Ends", "Watch", [key("e", [.command, .shift])]) { $0.session.speaker.say($0.session.watchEnd()) }
+        add("watch.quiet", "Tell Me When It Is Quiet", "Watch", [key("i", [.command, .shift])]) { $0.session.speaker.say($0.session.watchQuiet()) }
+        add("watch.text", "Tell Me When It Prints...", "Watch", [key("f", [.command, .shift])]) { $0.watchText() }
+
         // Speech
+        add("speech.summary", "Summary of Command Output", "Speech", [key("y", [.command, .shift])], review: [key("y")]) { $0.session.speaker.say($0.session.review.outputSummary()) }
         add("speech.stop", "Stop Speaking", "Speech", [key(".", .command)], review: [KeyChord(.space)]) { $0.session.speaker.stop() }
         add("speech.readOn", "Read On from Here", "Speech", [pad("=")], review: [key("f")]) { $0.session.speaker.say(lines: $0.session.review.linesToEnd(), interrupting: true) }
         add("speech.output", "Read Command Output", "Speech", [key("o", [.command, .shift])], review: [key("t")]) {

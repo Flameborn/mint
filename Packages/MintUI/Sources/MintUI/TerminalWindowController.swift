@@ -20,10 +20,10 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     public var showSettings: (() -> Void)?
     public var onClose: ((TerminalWindowController) -> Void)?
 
-    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, launch: ShellLaunch, version: String) throws {
+    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String) throws {
         self.settings = settings
         self.commands = commands
-        session = TerminalSession(settings: settings.value, speaker: speaker, columns: 80, rows: 24, version: version, shell: launch.executable)
+        session = TerminalSession(settings: settings.value, speaker: speaker, sounds: sounds, columns: 80, rows: 24, version: version, shell: launch.executable)
         terminal = TerminalView(session: session, settings: settings.value)
         let window = NSWindow(contentRect: terminal.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Mint"
@@ -73,6 +73,8 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     /// The answer to a command, after a move of the review cursor also on the screen.
     func answer(_ text: String) {
+        // The short words for an edge have a sound of their own, if the user wants one.
+        if ["Top", "Bottom", "Start", "End"].contains(where: { text == $0 || text.hasPrefix($0 + ", ") }) { session.feedback(.edge) }
         session.speaker.say(text)
         terminal.showReviewCursor()
     }
@@ -87,7 +89,15 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         set { settings.value = newValue }
     }
 
+    /// Files copied or dragged in Basil or the Finder, as arguments of a command.
+    static func fileNames(_ pasteboard: NSPasteboard) -> String {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.map { ShellQuoting.escape($0.path(percentEncoded: false)) + " " }.joined()
+    }
+
     func paste() {
+        let files = Self.fileNames(NSPasteboard.general)
+        if !files.isEmpty { return session.paste(files) }
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return session.speaker.say("The clipboard has no text") }
         // Programs that ask for bracketed paste get the text without running it.
         if settings.value.warnsOnUnsafePaste, !session.engine.usesBracketedPaste, !TerminalEngine.isSafeToPaste(text), let window {
@@ -101,6 +111,83 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
             return
         }
         session.paste(text)
+    }
+
+    // MARK: Lists
+
+    func showLinks() {
+        let links = session.links()
+        guard !links.isEmpty else { return session.speaker.say("No links") }
+        ListPanel.show("Links", links.map(\.title), over: window, actions: [
+            .init(title: "Open") { [weak self] in self?.session.speaker.say(LinkOpener.open(links[$0])) },
+            .init(title: "Copy") { [weak self] in self?.copy(LinkOpener.copyText(links[$0]), "Copied") },
+            .init(title: "Go To") { [weak self] row in self.map { $0.answer($0.session.review.move(toLink: links[row])) } },
+        ])
+    }
+
+    func openLink() {
+        session.speaker.say(session.linkAtReview().map(LinkOpener.open) ?? "No link here")
+    }
+
+    func showHistory() {
+        let history = Array(session.history.reversed()), text = SpokenText(settings.value)
+        guard !history.isEmpty else { return session.speaker.say("No command has finished yet") }
+        ListPanel.show("Commands of This Tab", history.map {
+            "\($0.command), \($0.status.map { "exit status \($0)" } ?? "no exit status"), \(TerminalSession.duration($0.seconds))"
+        }, over: window, actions: [
+            .init(title: "Go To") { [weak self] row in self.map { $0.answer($0.session.review.moveToCommand(fromEnd: row + 1)) } },
+            .init(title: "Read Output") { [weak self] in
+                guard let session = self?.session else { return }
+                _ = session.review.moveToCommand(fromEnd: $0 + 1)
+                let lines = session.review.outputOfCommand().map(text.line).filter { !$0.isEmpty }
+                session.speaker.say(lines: lines.isEmpty ? ["No output"] : lines, interrupting: true)
+            },
+            .init(title: "Copy Output") { [weak self] in
+                guard let self else { return }
+                _ = session.review.moveToCommand(fromEnd: $0 + 1)
+                copy(session.review.outputOfCommand().joined(separator: "\n"), "Copied")
+            },
+            .init(title: "Run Again") { [weak self] in
+                guard let session = self?.session else { return }
+                if let program = session.foregroundProgram { return session.speaker.say("\(program) is running") }
+                session.paste(history[$0].command)
+                session.type("")
+            },
+        ])
+    }
+
+    /// Everything Mint can do, by name.
+    func showPalette() {
+        let all = commands.allCommands.filter { $0.id != "commands.show" }
+        ListPanel.show("Commands", all.map { command in
+            let keys = commands.chords(for: command.id, layer: .always).map(\.description).joined(separator: " or ")
+            return keys.isEmpty ? command.title : "\(command.title), \(keys)"
+        }, over: window, filterFirst: true, actions: [.init(title: "Run") { [weak self] in self?.run(all[$0]) }])
+    }
+
+    // MARK: Searching
+
+    private var searchText = ""
+
+    func search() {
+        TextPrompt.ask("Search the scrollback", text: searchText, button: "Search", over: window) { [weak self] text in
+            guard let self, let text, !text.isEmpty else { return }
+            searchText = text
+            searchNext(-1)
+        }
+    }
+
+    func searchNext(_ delta: Int) {
+        guard !searchText.isEmpty else { return search() }
+        answer(session.review.search(searchText, delta))
+    }
+
+    func watchText() {
+        TextPrompt.ask("Tell you when what is printed?", "The next line with this text is read, also while you are elsewhere. Empty ends watching.",
+                       button: "Watch", over: window) { [weak self] text in
+            guard let self, let text else { return }
+            session.speaker.say(session.watchText(text))
+        }
     }
 
     func copy(_ text: String, _ what: String) {
@@ -142,6 +229,17 @@ extension TerminalWindowController: TerminalSessionDelegate {
     func sessionScreenChanged(_ session: TerminalSession) { terminal.screenChanged() }
 
     func sessionTitleChanged(_ session: TerminalSession) { window?.title = session.title.isEmpty ? "Mint" : session.title }
+
+    func session(_ session: TerminalSession, asksToType text: String, because line: String) {
+        // One question at a time, however often the line comes.
+        guard let window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Type \"\(text)\" and Return?"
+        alert.informativeText = "A trigger matched this line: \(line)"
+        alert.addButton(withTitle: "Type")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { session.type(text) } }
+    }
 
     func session(_ session: TerminalSession, endedWithStatus status: Int, after seconds: TimeInterval) {
         // A shell that ends at once did not start properly: keep what it printed.

@@ -10,14 +10,19 @@ public struct Spoken: Equatable, Sendable {
         /// Text a program printed.
         case output
         case prompt
+        /// A line that is redrawn with another percentage.
+        case progress
     }
 
     public var text: String
     public var kind: Kind
+    /// The first colour in the line, when it has one.
+    public var color: ScreenColor?
 
-    public init(_ text: String, _ kind: Kind) {
+    public init(_ text: String, _ kind: Kind, color: ScreenColor? = nil) {
         self.text = text
         self.kind = kind
+        self.color = color
     }
 }
 
@@ -37,7 +42,7 @@ public final class ScreenReader {
     /// How long after a key a change still counts as its result.
     static let replyTime = 1.0
     /// More new lines than this at once are cut to the last ones.
-    static let mostLines = 400
+    public var mostLines = 400
 
     private let engine: TerminalEngine
     public var settings: MintSettings
@@ -50,6 +55,32 @@ public final class ScreenReader {
     private var key: (kind: KeyKind, time: TimeInterval)?
     private var suggestionStyles: Set<ScreenStyle> = []
     private var lastLineReading: TimeInterval = 0
+
+    /// In full-screen programs: only this part is read, and also when it changes by itself.
+    public private(set) var region: ScreenRegion?
+    /// Parts that are never read, such as a clock.
+    public private(set) var silenced: [ScreenRegion] = []
+
+    public func follow(_ region: ScreenRegion?) {
+        self.region = region
+        startOver()
+    }
+
+    public func silence(_ regions: [ScreenRegion]) {
+        silenced = regions
+        startOver()
+    }
+
+    /// Takes the screen as it is now, without reading it.
+    private func startOver() {
+        screen = snapshot()
+        line = InputLine(screen, suggestionStyles: suggestionStyles)
+    }
+
+    private func snapshot() -> ScreenSnapshot {
+        let now = engine.snapshot()
+        return now.isAlternate ? now.limited(to: region, without: silenced) : now
+    }
 
     public init(engine: TerminalEngine, settings: MintSettings = MintSettings()) {
         self.engine = engine
@@ -73,7 +104,7 @@ public final class ScreenReader {
     public var typedText: String { line.text.trimmingTrailingSpaces }
 
     public func update(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [Spoken] {
-        let now = engine.snapshot()
+        let now = snapshot()
         let cursor = engine.cursor
         let nowFirst = cursor.row - now.cursorRow
         var nowLine = InputLine(now, suggestionStyles: suggestionStyles)
@@ -94,9 +125,22 @@ public final class ScreenReader {
         var result: [Spoken]
         if now.isAlternate != before.isAlternate {
             // A full-screen program opened: read its screen. One closed: the old screen is back.
+            if !now.isAlternate {
+                region = nil
+                silenced = []
+            }
             result = now.isAlternate && settings.speaksOutput ? lines(now.rows) : []
         } else if now.isAlternate {
             result = reply.map { answer($0, before, now, beforeLine, nowLine, sameLine: before.cursorRow == now.cursorRow) } ?? []
+            if result.isEmpty, region != nil, settings.speaksOutput {
+                // Lines that only moved, because the part scrolled, are not new.
+                var old = Dictionary(before.rows.map { ($0.trimmedText.trimmingCharacters(in: .whitespaces), 1) }, uniquingKeysWith: +)
+                result = lines(now.rows).filter { line in
+                    guard let count = old[line.text], count > 0 else { return true }
+                    old[line.text] = count - 1
+                    return false
+                }
+            }
         } else {
             result = readMain(before, now, beforeLine, nowLine, beforeFirst, nowFirst, cursor, mark, reply, time)
         }
@@ -122,6 +166,9 @@ public final class ScreenReader {
                nowLine.characters.starts(with: beforeLine.characters) {
                 return newText(from: mark, to: cursor)
             }
+            if nowLine.text != beforeLine.text, settings.speaksOutput, Percentage.find(nowLine.text) != nil {
+                return [Spoken(nowLine.text.trimmingTrailingSpaces, .progress)]
+            }
             // Progress on one line: not more often than it can be followed.
             if nowLine.text != beforeLine.text, settings.speaksOutput, time - lastLineReading >= 2 {
                 lastLineReading = time
@@ -134,7 +181,7 @@ public final class ScreenReader {
             if !fresh.isEmpty { return fresh }
         } else if mark == nil {
             // What was read last is older than the scrollback keeps.
-            return newText(from: ScreenPosition(row: max(0, cursor.row - Self.mostLines - 1), column: 0), to: cursor)
+            return newText(from: ScreenPosition(row: max(0, cursor.row - mostLines - 1), column: 0), to: cursor)
         }
         // The cursor went to another line of what is being typed or shown.
         if let reply {
@@ -152,12 +199,12 @@ public final class ScreenReader {
     private func newText(from start: ScreenPosition, to end: ScreenPosition) -> [Spoken] {
         guard settings.speaksOutput else { return [] }
         var first = start.row, result: [Spoken] = []
-        if end.row - first > Self.mostLines {
-            let skipped = end.row - first - Self.mostLines
-            first = end.row - Self.mostLines
+        if end.row - first > mostLines {
+            let skipped = end.row - first - mostLines
+            first = end.row - mostLines
             result.append(Spoken("\(skipped) lines skipped", .output))
         }
-        var output = "", prompt = ""
+        var output = "", prompt = "", color: ScreenColor?
         for (offset, row) in engine.rows(first..<end.row + 1).enumerated() {
             let index = first + offset
             let from = index == start.row ? start.column : 0, to = index == end.row ? end.column : row.cells.count
@@ -166,7 +213,9 @@ public final class ScreenReader {
                 if cell.isWideTail { continue }
                 let text = cell.text.isEmpty ? " " : cell.text
                 switch cell.content {
-                case .output: output += text
+                case .output:
+                    output += text
+                    if color == nil, text != " ", cell.style.text != .standard { color = cell.style.text }
                 case .prompt: prompt += text
                 case .input: break
                 }
@@ -174,10 +223,11 @@ public final class ScreenReader {
             if !row.wraps || index == end.row {
                 for (text, kind) in [(output, Spoken.Kind.output), (prompt, .prompt)] {
                     let trimmed = text.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind)) }
+                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind, color: kind == .output ? color : nil)) }
                 }
                 output = ""
                 prompt = ""
+                color = nil
             }
         }
         return result
@@ -192,7 +242,11 @@ public final class ScreenReader {
     }
 
     private func lines(_ rows: [ScreenRow]) -> [Spoken] {
-        rows.map { Spoken($0.text().trimmingCharacters(in: .whitespaces), .output) }.filter { !$0.text.isEmpty }
+        rows.map { row in
+            let text = row.text().trimmingCharacters(in: .whitespaces)
+            return Spoken(text, Percentage.find(text) == nil ? .output : .progress,
+                          color: row.cells.first { $0.style.text != .standard && !$0.text.isEmpty && $0.text != " " }?.style.text)
+        }.filter { !$0.text.isEmpty }
     }
 
     // MARK: Answers to keys

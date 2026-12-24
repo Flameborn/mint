@@ -4,14 +4,15 @@ Read this at the start of every session, and update it in the same commit as the
 
 ## State
 
-First round, "working core" (roadmap 0.1): built, tests pass, not released. The owner's feedback from daily use comes next, before 0.2.
+Roadmap 0.1 to 0.3, most of 0.4 and Mint's side of 0.5 are built and tested, not released. What is open stands in `ROADMAP.md`. The owner's feedback from daily use comes next.
 
 Not checked yet, because no test can hear it:
 
 - Speech by ear: Mint's voice, its speed after a key, the suggestion sound
 - VoiceOver: that it stays quiet in the terminal while Mint's voice reads, that its own mode (`VoiceOverVoice`) neither cuts lines nor leaves long pauses, and that `stop()` silences it without a spoken blank
 - The numeric keypad on a real keyboard
-- Vim, less, htop, fzf and tmux by ear; highlight tracking is tested with made-up menus and Fish's completions only
+- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. htop, fzf, lazygit, tmux and Neovim are not installed here
+- Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
 
 ## Decisions of the owner
@@ -38,6 +39,13 @@ Not checked yet, because no test can hear it:
 - A number in the prompt counts as the exit status when it was not there after the last command that succeeded; signal names count too. A right-hand prompt is not read, so a status shown only there is said.
 - The login shell heads the shell list, because Homebrew's Fish is usually not in /etc/shells.
 - Secure keyboard entry is off by default.
+- In the completion list, Tab and Shift+Tab move too. The list opens after 0.4 s; typing on continues what was typed, not the item.
+- No sound but the alert for the bell, Glass for a long command (10 s) that ended elsewhere, and Tink for a suggestion.
+- Links: only web, mail and ftp addresses and documents are opened; what would run is shown in the Finder.
+- Triggers ask each time before they type. Notifications ask for permission when the first is due.
+- In a program without a followed part, what it changes by itself stays unread. In a followed part, lines that only scrolled are not read again.
+- Option types a symbol where the layout has an ASCII symbol there and no other way to type it with the same key (Hungarian: @, [, ], \\, |, #, and so on), else it is Alt.
+- Keypad keys with Shift that have no command do nothing.
 - Command+E for the exit status; failed commands say theirs by themselves, successful ones do not.
 - Any key stops speech; Control alone too. The answer to a key interrupts; output waits in line, and more than 500 waiting lines are skipped and counted.
 - Defaults: character echo, "some" symbols (punctuation left to the voice), suggestion after 0.5 s, 20 ms of quiet before reading, left Option is Alt, Menlo 14, 50,000 lines.
@@ -48,4 +56,5 @@ Not checked yet, because no test can hear it:
 
 ## Open questions
 
+- Changes in Basil for 0.5 (Mint in its terminal list; a way to tell Basil to show a folder or file): do them in Basil's repository?
 - Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

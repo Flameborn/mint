@@ -46,6 +46,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         setFrameSize(preferredSize(columns: 100, rows: 30))
         applyAppearance()
+        registerForDraggedTypes([.fileURL, .string])
     }
 
     @available(*, unavailable)
@@ -300,7 +301,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
         let flags = event.modifierFlags
         let rightOption = flags.rawValue & UInt(NX_DEVICERALTKEYMASK) != 0
-        let isAlt = flags.contains(.option) && (optionAsAlt == .both || (optionAsAlt == .left && !rightOption) || (optionAsAlt == .right && rightOption))
+        let isAlt = flags.contains(.option) && !Self.isSymbolOfLayout(event) && (optionAsAlt == .both || (optionAsAlt == .left && !rightOption) || (optionAsAlt == .right && rightOption))
         if isAlt || flags.contains(.control) || flags.contains(.command) {
             var plain = flags
             plain.formIntersection(.shift)
@@ -319,6 +320,16 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             send(event, TerminalKey(event: event, text: event.characters), KeyKind(chord))
         }
         needsDisplay = needsDisplay || wasComposing || !markedText.isEmpty
+    }
+
+    /// Whether the keyboard layout has an ASCII symbol on Option with this key ("@" on Option+V in
+    /// some). It could not be typed at all if Option were Alt there.
+    static func isSymbolOfLayout(_ event: NSEvent) -> Bool {
+        let shift = event.modifierFlags.intersection(.shift)
+        guard event.modifierFlags.isDisjoint(with: [.control, .command]),
+              let text = event.characters(byApplyingModifiers: shift.union(.option)), text.unicodeScalars.count == 1,
+              let scalar = text.unicodeScalars.first, scalar.isASCII, scalar.properties.generalCategory != .control, scalar != " " else { return false }
+        return !scalar.properties.isAlphabetic && scalar.properties.numericType == nil && text != event.characters(byApplyingModifiers: shift)
     }
 
     private func send(_ event: NSEvent, _ key: TerminalKey, _ kind: KeyKind) {
@@ -376,6 +387,19 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         scrollRemainder -= CGFloat(lines)
         session.engine.scroll(.lines(-lines))
         screenChanged()
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { .copy }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = TerminalWindowController.fileNames(sender.draggingPasteboard)
+        guard files.isEmpty else {
+            session.paste(files)
+            return true
+        }
+        guard let text = sender.draggingPasteboard.string(forType: .string), session.engine.usesBracketedPaste || TerminalEngine.isSafeToPaste(text) else { return false }
+        session.paste(text)
+        return true
     }
 
     // MARK: Accessibility

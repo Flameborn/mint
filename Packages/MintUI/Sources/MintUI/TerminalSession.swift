@@ -9,6 +9,8 @@ import Synchronization
 protocol TerminalSessionDelegate: AnyObject {
     func sessionScreenChanged(_ session: TerminalSession)
     func sessionTitleChanged(_ session: TerminalSession)
+    /// A trigger wants to type something.
+    func session(_ session: TerminalSession, asksToType text: String, because line: String)
     func session(_ session: TerminalSession, endedWithStatus status: Int, after seconds: TimeInterval)
 }
 
@@ -25,6 +27,7 @@ final class TerminalSession {
     let engine: TerminalEngine
     let review: ReviewCursor
     let speaker: Speaker
+    let sounds: SoundPlayer
     weak var delegate: (any TerminalSessionDelegate)?
     private(set) var lastCommand: LastCommand?
     private(set) var title = ""
@@ -39,7 +42,11 @@ final class TerminalSession {
 
     private let reader: ScreenReader
     private var pty: PseudoTerminal?
+    /// As they are while the program in front runs, and as they are in general.
     private var settings: MintSettings
+    private var allSettings: MintSettings
+    private var program: String
+    private var triggers: TriggerSet
     private var running: (command: String, start: Date)?
     /// A finished command whose status waits for the prompt, which may show it.
     private var ended: (status: Int?, prompt: String, promptIsDone: Bool)?
@@ -50,7 +57,6 @@ final class TerminalSession {
     private var firstChange: Date?
     private var suggestionTimer: Timer?
     private var announcedSuggestion: String?
-    static let suggestionSound = NSSound(named: "Tink")
 
     /// What the reader thread leaves for the main thread, which is woken once for all of it.
     private struct Inbox {
@@ -70,14 +76,19 @@ final class TerminalSession {
     private var quietUntil = Date.distantPast
     private var completesInShell: Bool { shellName == "fish" }
 
-    init(settings: MintSettings, speaker: Speaker, columns: Int, rows: Int, version: String, shell: String = "") {
-        self.settings = settings
+    init(settings: MintSettings, speaker: Speaker, sounds: SoundPlayer, columns: Int, rows: Int, version: String, shell: String = "") {
         shellName = (shell as NSString).lastPathComponent
+        program = shellName
+        allSettings = settings
+        self.settings = settings.effective(for: shellName)
+        triggers = TriggerSet(settings.triggers)
+        self.sounds = sounds
         self.speaker = speaker
         engine = TerminalEngine(columns: columns, rows: rows, scrollbackLines: settings.scrollbackLines, version: "Mint \(version)")
         engine.setAllowsClipboardWrite(settings.programsMaySetClipboard)
         reader = ScreenReader(engine: engine, settings: settings)
         review = ReviewCursor(engine: engine, settings: settings)
+        applyEffective()
     }
 
     func start(_ launch: ShellLaunch, columns: Int, rows: Int) throws {
@@ -94,12 +105,29 @@ final class TerminalSession {
     }
 
     func apply(_ settings: MintSettings) {
-        if settings.scrollbackLines != self.settings.scrollbackLines { engine.setScrollback(lines: settings.scrollbackLines) }
+        if settings.scrollbackLines != allSettings.scrollbackLines { engine.setScrollback(lines: settings.scrollbackLines) }
         engine.setAllowsClipboardWrite(settings.programsMaySetClipboard)
-        self.settings = settings
+        allSettings = settings
+        triggers = TriggerSet(settings.triggers)
+        applyEffective()
         updateSecureEntry()
-        reader.settings = settings
+    }
+
+    private func applyEffective() {
+        settings = allSettings.effective(for: program)
         review.settings = settings
+        var forReader = settings
+        // Triggers and watches need the output also when it is not read.
+        forReader.speaksOutput = settings.speaksOutput || !triggers.isEmpty || watchedText != nil
+        reader.settings = forReader
+        reader.mostLines = triggers.isEmpty && watchedText == nil ? 400 : 20_000
+    }
+
+    private func checkProgram() {
+        let now = hasEnded ? shellName : pty?.foregroundProgram ?? shellName
+        guard now != program else { return }
+        program = now
+        applyEffective()
     }
 
     func close() {
@@ -107,6 +135,7 @@ final class TerminalSession {
         suggestionTimer?.invalidate()
         statusTimer?.invalidate()
         completionTimer?.invalidate()
+        quietTimer?.invalidate()
         pty?.hangUp()
         pty = nil
     }
@@ -141,6 +170,7 @@ final class TerminalSession {
         }
         for event in events { handle(event) }
         delegate?.sessionScreenChanged(self)
+        if quietTimer != nil { restartQuietTimer() }
         scheduleReading()
     }
 
@@ -158,33 +188,43 @@ final class TerminalSession {
 
     private func handle(_ event: TerminalEvent) {
         switch event {
-        case .bell: if isActive { NSSound.beep() }
+        case .bell: feedback(.bell)
         case .titleChanged(let text):
             title = text
             delegate?.sessionTitleChanged(self)
         case .folderChanged(let url): folder = url
         case .notification(let title, let body):
-            speaker.say([title, body].filter { !$0.isEmpty }.joined(separator: ": "), interrupting: false)
+            tell(title.isEmpty ? "Mint" : title, body)
+        case .progress(let percent, let failed):
+            if failed { tell("Mint", "Progress stopped with an error") } else if let percent { tellProgress(percent, bar: "reported", line: "\(percent) percent") }
+        case .progressEnded: break
         case .clipboardWrite(let text):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         case .promptStarted: break
         case .inputStarted: ended?.promptIsDone = true
-        case .commandStarted(let command): running = (command, Date())
+        case .commandStarted(let command):
+            running = (command, Date())
+            progress = ProgressSteps()
         case .commandEnded(let status):
             // Shells also report an end without a command, after Return on an empty line.
             guard let running else { break }
             lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start))
             self.running = nil
             ended = (status, "", false)
+            commandEnded(lastCommand!)
         }
     }
 
     private func read() {
         settleTimer = nil
         firstChange = nil
-        var spoken = reader.update()
-        if let status = statusMessage(prompt: spoken.filter { $0.kind == .prompt }.map(\.text).joined(separator: " ")) {
+        checkProgram()
+        var spoken = applyTriggers(reader.update())
+        let prompt = settings.speaksOutput ? spoken.filter { $0.kind == .prompt }.map(\.text).joined(separator: " ") : ""
+        let status = statusMessage(prompt: prompt)
+        if !settings.speaksOutput { spoken.removeAll { $0.kind != .reply } }
+        if let status {
             // After the output, before the new prompt.
             let index = spoken.lastIndex { $0.kind != .prompt }.map { $0 + 1 } ?? 0
             spoken.insert(Spoken(status, .prompt), at: index)
@@ -193,15 +233,247 @@ final class TerminalSession {
         if Date() < quietUntil { spoken.removeAll { $0.kind == .reply } }
         watchCompletions(&spoken)
         watchSuggestion()
-        guard isActive else { return }
+        let changedPlaces = readChangedPlaces()
+        guard isActive else {
+            if !hasNews, spoken.contains(where: { $0.kind == .output }) {
+                hasNews = true
+                feedback(.otherTab)
+            }
+            return
+        }
         let text = SpokenText(settings)
         if let first = spoken.first, first.kind == .reply {
             // Already in words: characters have been named, and lines are read as they are.
             speaker.say(lines: spoken.map { $0.text.count > 1 ? text.line($0.text) : $0.text }.filter { !$0.isEmpty }, interrupting: true)
         } else if !isQuiet {
-            let lines = spoken.map { text.line($0.text) }.filter { !$0.isEmpty }
+            var lines = spoken.compactMap { line -> String? in
+                if line.kind == .progress, let percent = Percentage.find(line.text) {
+                    tellProgress(percent, bar: String(line.text.prefix { !$0.isNumber }), line: line.text)
+                    return nil
+                }
+                let words = text.line(line.text)
+                return words.isEmpty ? nil : colorName(line).map { "\($0): \(words)" } ?? words
+            }
+            if lines.count > 401 { lines = ["\(lines.count - 400) lines skipped"] + lines.suffix(400) }
             if !lines.isEmpty { speaker.say(lines: lines, interrupting: false) }
         }
+        for place in changedPlaces { speaker.say(place, interrupting: false) }
+    }
+
+    private func colorName(_ line: Spoken) -> String? {
+        guard settings.colorReading != .none, line.kind == .output, let color = line.color else { return nil }
+        let name = StyleNames.name(color)
+        return settings.colorReading == .all || name.contains("red") || name.contains("yellow") ? name : nil
+    }
+
+    // MARK: Sounds, triggers and watching
+
+    func feedback(_ event: FeedbackEvent, _ command: LastCommand? = nil) {
+        let f = allSettings.feedback(event)
+        sounds.play(f.sound, volume: f.volume)
+        guard !f.text.isEmpty else { return }
+        let text = f.text.replacingOccurrences(of: "{command}", with: command.map { SpokenText(settings).line($0.command) } ?? "")
+            .replacingOccurrences(of: "{status}", with: command?.status.map(String.init) ?? "unknown")
+            .replacingOccurrences(of: "{duration}", with: command.map { Self.duration($0.seconds) } ?? "")
+        if event == .longCommand { tell("Mint", text) } else { speaker.say(text, interrupting: false) }
+    }
+
+    /// Says something, also while the user is elsewhere; then macOS shows it as well.
+    private func tell(_ title: String, _ text: String) {
+        speaker.say([title == "Mint" ? "" : title, text].filter { !$0.isEmpty }.joined(separator: ": "), interrupting: false)
+        if !NSApplication.shared.isActive { Notifier.post(title, text) }
+    }
+
+    private func commandEnded(_ command: LastCommand) {
+        history.append(command)
+        if history.count > 1000 { history.removeFirst() }
+        feedback(command.status == 0 ? .success : .failure, command)
+        if watchesEnd {
+            watchesEnd = false
+            tell("Mint", "\(SpokenText(settings).line(command.command)) ended, exit status \(command.status.map(String.init) ?? "unknown")")
+        } else if !isActive, command.seconds >= allSettings.longCommand {
+            feedback(.longCommand, command)
+        }
+    }
+
+    private func applyTriggers(_ spoken: [Spoken]) -> [Spoken] {
+        guard !triggers.isEmpty || watchedText != nil else { return spoken }
+        return spoken.compactMap { line in
+            guard line.kind == .output || line.kind == .progress else { return line }
+            if let text = watchedText, line.text.localizedCaseInsensitiveContains(text) {
+                watchedText = nil
+                tell("Mint", SpokenText(settings).line(line.text))
+            }
+            var result: Spoken? = line
+            for hit in triggers.hits(line, program: program) {
+                sounds.play(hit.trigger.sound)
+                if hit.trigger.silences { result = nil }
+                if !hit.spoken.isEmpty {
+                    result = nil
+                    speaker.say(hit.spoken, interrupting: false)
+                }
+                if hit.trigger.notifies { Notifier.post(hit.trigger.name.isEmpty ? "Mint" : hit.trigger.name, hit.spoken.isEmpty ? line.text : hit.spoken) }
+                if !hit.trigger.types.isEmpty { delegate?.session(self, asksToType: hit.trigger.types, because: line.text) }
+            }
+            return result
+        }
+    }
+
+    func type(_ text: String) {
+        guard !hasEnded else { return }
+        prepareForInput(.other)
+        pty?.write(Data((text + "\r").utf8))
+    }
+
+    private(set) var history: [LastCommand] = []
+    private var watchesEnd = false
+    private var watchedText: String? { didSet { applyEffective() } }
+    private var quietTimer: Timer?
+    private var hasNews = false
+    private var progress = ProgressSteps()
+    private static let tones = ProgressSoundPlayer()
+
+    /// Each returns what to say.
+    func watchEnd() -> String {
+        guard running != nil else { return "No command is running" }
+        watchesEnd.toggle()
+        return watchesEnd ? "You will be told when it ends" : "Not watching"
+    }
+
+    func watchText(_ text: String) -> String {
+        watchedText = text.isEmpty ? nil : text
+        return text.isEmpty ? "Not watching" : "You will be told when it prints \(text)"
+    }
+
+    static let quietSeconds = 10.0
+
+    func watchQuiet() -> String {
+        if quietTimer != nil {
+            quietTimer?.invalidate()
+            quietTimer = nil
+            return "Not watching"
+        }
+        restartQuietTimer()
+        return "You will be told when nothing is printed for \(Int(Self.quietSeconds)) seconds"
+    }
+
+    private func restartQuietTimer() {
+        quietTimer?.invalidate()
+        quietTimer = .scheduledTimer(withTimeInterval: Self.quietSeconds, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.quietTimer = nil
+                self?.tell("Mint", "Nothing new for \(Int(Self.quietSeconds)) seconds")
+            }
+        }
+    }
+
+    private func tellProgress(_ percent: Int, bar: String, line: String) {
+        guard isActive, !isQuiet else { return }
+        switch settings.progress {
+        case .none: break
+        case .tones: if progress.step(percent, bar: bar, size: 1) != nil, speaker.recorder == nil { Self.tones.play(percent: percent) }
+        case .tenPercent: if let step = progress.step(percent, bar: bar) { speaker.say("\(step) percent", interrupting: false) }
+        case .lines: if progress.step(percent, bar: bar) != nil { speaker.say(SpokenText(settings).line(line), interrupting: false) }
+        }
+    }
+
+    // MARK: Watched places
+
+    private struct Place {
+        /// In full-screen programs a line of the screen, else a line that moves with its text.
+        var screenRow: Int?
+        var mark: TextMark?
+        var isFollowed = false
+        var last = ""
+    }
+    private var places: [Int: Place] = [:]
+
+    private func text(_ place: Place) -> String? {
+        if let row = place.screenRow {
+            guard engine.isAlternateScreen else { return nil }
+            return engine.snapshot().rows[safe: row]?.trimmedText.trimmingCharacters(in: .whitespaces)
+        }
+        guard let row = place.mark.flatMap(engine.position)?.row else { return nil }
+        return engine.rows(row..<row + 1).first?.trimmedText.trimmingCharacters(in: .whitespaces)
+    }
+
+    func markPlace(_ number: Int) -> String {
+        if let old = places[number]?.mark { engine.release(old) }
+        let here = review.position
+        var place = engine.isAlternateScreen ? Place(screenRow: here.row - max(0, engine.totalRows - engine.visibleRows.count)) : Place(mark: engine.mark(here))
+        place.last = text(place) ?? ""
+        places[number] = place
+        return "Place \(number), \(SpokenText(settings).line(place.last))"
+    }
+
+    func readPlace(_ number: Int, toggleFollowing: Bool) -> String {
+        guard let place = places[number] else { return "Place \(number) is not set" }
+        if toggleFollowing {
+            places[number]!.isFollowed.toggle()
+            places[number]!.last = text(place) ?? ""
+            return places[number]!.isFollowed ? "Read when it changes" : "Not read when it changes"
+        }
+        guard let text = text(place) else { return "Place \(number) is not on the screen" }
+        return text.isEmpty ? "blank" : SpokenText(settings).line(text)
+    }
+
+    private func readChangedPlaces() -> [String] {
+        places.keys.sorted().compactMap { number in
+            guard places[number]!.isFollowed, let now = text(places[number]!), now != places[number]!.last else { return nil }
+            places[number]!.last = now
+            return isActive && !now.isEmpty ? SpokenText(settings).line(now) : nil
+        }
+    }
+
+    // MARK: Regions
+
+    /// The part of the screen the review cursor is in.
+    private var regionAtReview: ScreenRegion {
+        let here = review.position, start = max(0, engine.totalRows - engine.visibleRows.count)
+        return ScreenRegion.around(row: here.row - start, column: here.column, in: engine.snapshot())
+    }
+
+    func readRegion() -> [String] {
+        let lines = regionAtReview.text(engine.snapshot()).map { SpokenText(settings).line($0) }.filter { !$0.isEmpty }
+        return lines.isEmpty ? ["blank"] : lines
+    }
+
+    func followRegion() -> String {
+        guard engine.isAlternateScreen else { return "Only in full-screen programs" }
+        if reader.region != nil {
+            reader.follow(nil)
+            return "Whole screen"
+        }
+        reader.follow(regionAtReview)
+        return "Only this part, also when it changes by itself"
+    }
+
+    func silenceRegion() -> String {
+        guard engine.isAlternateScreen else { return "Only in full-screen programs" }
+        let region = regionAtReview
+        if reader.silenced.contains(region) {
+            reader.silence(reader.silenced.filter { $0 != region })
+            return "This part is read"
+        }
+        reader.silence(reader.silenced + [region])
+        return "This part is silent"
+    }
+
+    // MARK: Links
+
+    func links() -> [FoundLink] {
+        let last = engine.totalRows
+        return LinkFinder.links(in: engine, rows: max(0, last - 2000)..<last, folder: localFolder).reversed()
+    }
+
+    /// The link the review cursor is on, else the first in its line.
+    func linkAtReview() -> FoundLink? {
+        let here = review.position
+        var first = here.row, last = here.row
+        while first > 0, engine.rows(first - 1..<first).first?.wraps == true { first -= 1 }
+        while last + 1 < engine.totalRows, engine.rows(last..<last + 1).first?.wraps == true { last += 1 }
+        let links = LinkFinder.links(in: engine, rows: first..<last + 1, folder: localFolder)
+        return links.last { $0.position <= here } ?? links.first
     }
 
     /// The exit status, once the whole prompt was read and did not say it.
@@ -266,6 +538,7 @@ final class TerminalSession {
         tabPressed = false
         guard isActive, let list = CompletionList(reader.screen, reader.line) else { return }
         completions = (list, list.selectedIndex ?? 0, reader.typedText, list.selectedIndex != nil)
+        feedback(.completions)
         speaker.say(completionText)
     }
 
@@ -358,7 +631,7 @@ final class TerminalSession {
             announcedSuggestion = nil
             return
         }
-        guard settings.speaksSuggestions || settings.suggestionSound, suggestion != announcedSuggestion else { return }
+        guard settings.speaksSuggestions || !allSettings.feedback(.suggestion).sound.isEmpty, suggestion != announcedSuggestion else { return }
         suggestionTimer?.invalidate()
         suggestionTimer = .scheduledTimer(withTimeInterval: settings.suggestionDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.announceSuggestion() }
@@ -368,10 +641,7 @@ final class TerminalSession {
     private func announceSuggestion() {
         guard isActive, let suggestion = reader.suggestedCommand else { return }
         announcedSuggestion = suggestion
-        if settings.suggestionSound, speaker.recorder == nil {
-            Self.suggestionSound?.volume = 0.3
-            Self.suggestionSound?.play()
-        }
+        feedback(.suggestion)
         if settings.speaksSuggestions { speaker.say(SpokenText(settings).line(suggestion), interrupting: false) }
     }
 
@@ -421,6 +691,7 @@ final class TerminalSession {
 
     func focusChanged(_ focused: Bool) {
         isActive = focused
+        if focused { hasNews = false }
         if engine.wantsFocusReports { pty?.write(Data((focused ? "\u{1b}[I" : "\u{1b}[O").utf8)) }
     }
 
@@ -459,4 +730,8 @@ final class TerminalSession {
         if total < 3600 { return "\(part(total / 60, "minute")) \(part(total % 60, "second"))" }
         return "\(part(total / 3600, "hour")) \(part(total % 3600 / 60, "minute"))"
     }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

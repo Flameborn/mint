@@ -36,6 +36,12 @@ targets:
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: "Copyright 2026 Flameborn. MIT License."
         NSPrincipalClass: NSApplication
+        # Opens a window in a folder; never the app that folders open with by themselves.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Folder
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.folder]
         # macOS asks on behalf of Mint when a program in the terminal wants one of these. Without
         # the text the program is refused or ended without a question.
         NSAppleEventsUsageDescription: A program in Mint wants to control another app.

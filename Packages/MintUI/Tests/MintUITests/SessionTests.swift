@@ -1,0 +1,164 @@
+import Foundation
+import MintCore
+import MintReader
+import MintSpeech
+@testable import MintUI
+import MintTerminal
+import Testing
+
+/// A whole session with a real zsh: from what a program prints to what is said.
+@MainActor
+final class LiveSession {
+    let session: TerminalSession
+    private(set) var said: [String] = []
+    private(set) var sounds: [String] = []
+    private let home: URL
+
+    init(_ settings: MintSettings) throws {
+        home = FileManager.default.temporaryDirectory.appendingPathComponent("mint-session-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("PS1='> '\n".utf8).write(to: home.appendingPathComponent(".zshrc"))
+        let speaker = Speaker(settings: settings), player = SoundPlayer()
+        session = TerminalSession(settings: settings, speaker: speaker, sounds: player, columns: 80, rows: 24, version: "0", shell: "/bin/zsh")
+        speaker.recorder = { [weak self] text, _ in self?.said.append(text) }
+        player.recorder = { [weak self] in self?.sounds.append($0) }
+        session.isActive = true
+        try session.start(ShellLaunch(shell: "/bin/zsh", folder: home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]), columns: 80, rows: 24)
+    }
+
+    func wait(_ what: String, seconds: Double = 8, until done: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() {
+            guard Date() < end else {
+                Issue.record("Never \(what). Said: \(said)")
+                throw CancellationError()
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    func close() {
+        session.close()
+        try? FileManager.default.removeItem(at: home)
+    }
+
+    static func run(_ settings: MintSettings = MintSettings(), _ test: @MainActor (LiveSession) async throws -> Void) async throws {
+        let live = try LiveSession(settings)
+        defer { live.close() }
+        try await live.wait("a prompt") { !live.said.isEmpty }
+        try await test(live)
+    }
+}
+
+@MainActor
+struct SessionTests {
+    @Test func triggersReplaceSilenceAndSound() async throws {
+        var s = MintSettings(), a = Trigger(), b = Trigger()
+        a.pattern = "build (\\w+)"
+        a.isRegex = true
+        a.speaks = "Result $1"
+        a.sound = "Glass"
+        b.pattern = "noise"
+        b.silences = true
+        s.triggers = [a, b]
+        try await LiveSession.run(s) { live in
+            live.session.type("printf 'one\\nbuild ok\\nnoise\\nend\\n'")
+            try await live.wait("the end") { live.said.contains("end") }
+            #expect(live.said.contains("Result ok") && live.said.contains("one"))
+            #expect(!live.said.contains("noise") && !live.said.contains("build ok"))
+            #expect(live.sounds.contains("Glass"))
+        }
+    }
+
+    @Test func triggersWorkWhileOutputIsNotRead() async throws {
+        var s = MintSettings(), a = Trigger()
+        a.pattern = "needle"
+        a.speaks = "Found"
+        s.triggers = [a]
+        s.speaksOutput = false
+        let live = try LiveSession(s)
+        defer { live.close() }
+        try await Task.sleep(for: .milliseconds(700))
+        live.session.type("printf 'hay\\nneedle\\n'; false")
+        try await live.wait("the status") { live.said.contains("Exit status 1") }
+        #expect(live.said.contains("Found") && !live.said.contains("hay"))
+    }
+
+    @Test func watchesAndHistory() async throws {
+        try await LiveSession.run { live in
+            #expect(live.session.watchEnd() == "No command is running")
+            #expect(live.session.watchText("three").hasPrefix("You will"))
+            live.session.isActive = false
+            live.session.type("sleep 0.5; echo three; false")
+            try await live.wait("running") { live.session.statusText.contains("is running") }
+            #expect(live.session.watchEnd() == "You will be told when it ends")
+            try await live.wait("the end") { live.said.contains { $0.hasSuffix("ended, exit status 1") } }
+            try await live.wait("the text") { live.said.contains("three") }
+            #expect(live.session.history.map(\.status) == [1])
+            #expect(live.session.review.moveToCommand(fromEnd: 1).contains("echo three"))
+        }
+    }
+
+    @Test func progressIsToldInSteps() async throws {
+        try await LiveSession.run { live in
+            live.session.type("for i in 1 5 12 18 25 31; do printf '\\r%d%%' $i; sleep 0.2; done; echo; printf '\\e]9;4;1;70\\e\\\\'; sleep 0.3; echo end")
+            try await live.wait("the end") { live.said.contains("end") }
+            #expect(live.said.filter { $0.hasSuffix(" percent") } == ["1 percent", "12 percent", "25 percent", "31 percent", "70 percent"])
+        }
+    }
+
+    @Test func otherTabsAndLongCommandsAreToldElsewhere() async throws {
+        var s = MintSettings()
+        s.longCommand = 0.3
+        s.feedback["otherTab"] = Feedback(sound: "Pop")
+        try await LiveSession.run(s) { live in
+            live.session.isActive = false
+            live.session.type("echo a; sleep 0.5; echo b")
+            try await live.wait("the end") { live.said.contains { $0.contains("ended, exit status 0, after") } }
+            #expect(live.sounds.filter { $0 == "Pop" }.count == 1)
+            #expect(!live.said.contains("a"))
+        }
+    }
+
+    @Test func zshCompletionsAreInserted() async throws {
+        try await LiveSession.run { live in
+            live.session.type("autoload -Uz compinit; compinit -u; touch 'alpha one' alphatwo; print ready")
+            try await live.wait("files") { live.said.contains("ready") }
+            try await Task.sleep(for: .milliseconds(500))
+            for letter in "ls al" { live.session.send(TerminalKey(code: .init(rawValue: 0), text: String(letter)), kind: .character) }
+            let tab = TerminalKey(code: TerminalKey.code(macKeyCode: 0x30))
+            live.session.send(tab, kind: .tab)
+            try await Task.sleep(for: .milliseconds(200))
+            live.session.send(tab, kind: .tab)
+            try await live.wait("the list") { live.said.contains { $0.contains("1 of 2") } }
+            #expect(live.session.completionKey(KeyChord(.down)))
+            try await live.wait("the second") { live.said.contains { $0.contains("alphatwo, 2 of 2") } }
+            #expect(live.session.completionKey(KeyChord(.enter)))
+            try await live.wait("the command") { live.session.engine.snapshot().rows.contains { $0.trimmedText == "> ls alphatwo" } }
+        }
+    }
+
+    @Test func vimLessAndManByTheirCursor() async throws {
+        try await LiveSession.run { live in
+            @MainActor func press(_ code: UInt16, _ kind: KeyKind) { live.session.send(TerminalKey(code: TerminalKey.code(macKeyCode: code)), kind: kind) }
+            @MainActor func key(_ text: String) { live.session.send(TerminalKey(code: .init(rawValue: 0), text: text), kind: .character) }
+            live.session.type("printf 'first line\\nsecond line\\nthird\\n' > t.txt; vim -u NONE t.txt")
+            try await live.wait("vim") { live.said.contains("first line") && live.session.engine.isAlternateScreen }
+            try await Task.sleep(for: .milliseconds(300))
+            press(0x7D, .down)
+            try await live.wait("the next line") { live.said.last == "second line" }
+            press(0x7C, .right)
+            try await live.wait("the next character") { live.said.last == "e" }
+            key("j")
+            try await live.wait("vim's own key") { live.said.last == "third" }
+            key(":"); key("q"); press(0x24, .enter)
+            try await live.wait("the shell") { !live.session.engine.isAlternateScreen }
+            live.session.type("seq 1 200 | less")
+            try await live.wait("less") { live.session.engine.isAlternateScreen && live.said.contains("20") }
+            key(" ")
+            try await live.wait("the next page") { live.said.contains("40") }
+            key("q")
+            try await live.wait("the shell") { !live.session.engine.isAlternateScreen }
+        }
+    }
+}

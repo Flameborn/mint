@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings: SettingsStore
     private let commands = MintCommands()
     private let speaker: Speaker
+    private let sounds = SoundPlayer()
     private let menu: MainMenu
     private var windows: [TerminalWindowController] = []
     private var settingsWindow: SettingsWindowController?
@@ -33,13 +34,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = menu.build()
         if fixture != nil {
             var log: [String] = []
+            sounds.recorder = { _ in }
             speaker.recorder = { [weak self] text, _ in
                 log.append(text)
                 for window in self?.windows ?? [] { window.showSpoken(log.joined(separator: "\n")) }
             }
         }
-        openWindow(folder: nil, asTabOf: nil)
+        isReady = true
+        if foldersToOpen.isEmpty { foldersToOpen = [nil] }
+        for folder in foldersToOpen { openWindow(folder: folder, asTabOf: nil) }
         NSApp.activate()
+    }
+
+    private var isReady = false
+    private var foldersToOpen: [String?] = []
+
+    /// Folders handed over by Basil's Open Terminal, the Finder or `open -a Mint`: a window in each.
+    /// Of a file it is the folder it is in; nothing is ever run.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let folders = urls.filter(\.isFileURL).map { url in
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            return (isFolder ? url : url.deletingLastPathComponent()).path(percentEncoded: false)
+        }
+        if isReady { for folder in folders { openWindow(folder: folder, asTabOf: nil) } } else { foldersToOpen += folders }
     }
 
     private func applySettings() {
@@ -48,9 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openWindow(folder: String?, asTabOf parent: NSWindow?) {
-        let launch = fixture?.launch(version: version) ?? ShellLaunch(shell: settings.value.shell, folder: folder, version: version)
+        let launch = fixture?.launch(folder: folder, version: version) ?? ShellLaunch(shell: settings.value.shell, folder: folder, version: version)
         do {
-            let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, launch: launch, version: version)
+            let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
             controller.openWindow = { [weak self] in self?.openWindow(folder: $0, asTabOf: $1) }
             controller.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
             windows.append(controller)

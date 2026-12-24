@@ -20,6 +20,9 @@ public final class SettingsWindowController: NSWindowController {
         }
         add("Voice", VoiceSettingsView(store: settings))
         add("Reading", ReadingSettingsView(store: settings))
+        add("Sounds", SoundSettingsView(store: settings))
+        add("Triggers", TriggerSettingsView(store: settings))
+        add("Programs", ProgramSettingsView(store: settings))
         add("Terminal", TerminalSettingsView(store: settings))
         add("Keys", KeySettings(model: KeysModel(registry: commands)).padding())
         let window = SettingsNSWindow(contentViewController: tabs)
@@ -47,7 +50,7 @@ final class SettingsNSWindow: NSWindow {
 }
 
 /// A switch that VoiceOver reads in one stop (see `ControlLabel`).
-private struct Switch: View {
+struct Switch: View {
     let title: String
     @Binding var isOn: Bool
 
@@ -62,7 +65,7 @@ private struct Switch: View {
 }
 
 /// A number with its unit in words: a stepper, which VoiceOver and the arrow keys change alike.
-private struct Level: View {
+struct Level: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -77,7 +80,7 @@ private struct Level: View {
 }
 
 /// A text field that has its name for VoiceOver too; a form shows the name only beside it.
-private struct Field<Content: View>: View {
+struct Field<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 
@@ -91,7 +94,7 @@ private struct Field<Content: View>: View {
     }
 }
 
-private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) percent" }
+func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) percent" }
 private func milliseconds(_ value: Double) -> String { "\(Int((value * 1000).rounded())) ms" }
 
 struct VoiceSettingsView: View {
@@ -144,6 +147,17 @@ struct ReadingSettingsView: View {
                 Switch("Read new output", $store.value.speaksOutput)
                 Switch("Say the exit status of failed commands when the prompt does not", $store.value.speaksFailures)
                 Switch("Follow the highlighted item of menus and lists", $store.value.tracksHighlight)
+                Picker("Progress", selection: $store.value.progress) {
+                    Text("Not told").tag(ProgressReading.none)
+                    Text("Every ten percent").tag(ProgressReading.tenPercent)
+                    Text("Rising tones").tag(ProgressReading.tones)
+                    Text("The whole line every ten percent").tag(ProgressReading.lines)
+                }
+                Picker("Say the colour of lines", selection: $store.value.colorReading) {
+                    Text("Never").tag(ColorReading.none)
+                    Text("Red and yellow ones").tag(ColorReading.problems)
+                    Text("All coloured ones").tag(ColorReading.all)
+                }
             }
             Section("Typing") {
                 Picker("Echo", selection: $store.value.keyEcho) {
@@ -157,7 +171,6 @@ struct ReadingSettingsView: View {
                 Level(title: "Wait after a key before reading", value: $store.value.cursorDelay, range: 0.005...0.2, step: 0.005, text: milliseconds)
             }
             Section("Shell suggestions") {
-                Switch("Play a sound when there is a suggestion", $store.value.suggestionSound)
                 Switch("Read the command with its suggestion", $store.value.speaksSuggestions)
                 Level(title: "After typing pauses for", value: $store.value.suggestionDelay, range: 0.1...3, step: 0.1, text: milliseconds)
             }

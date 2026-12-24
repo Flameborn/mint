@@ -15,34 +15,38 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Mint's voice or VoiceOver, with language, voice, rate, pitch and volume
 - Settings for voice, reading, terminal and keys
 
-## 0.2: completions, links and sounds
+## 0.2: completions, links and sounds (built, waiting for feedback)
 
-- **Completion list.** Tab completions as a virtual list: "1 of 3", Up and Down move, each item is read with the command typed so far, Return accepts, Escape dismisses. It takes the keys after a pause by itself; letters and Space keep going to the shell. History search (Ctrl+R) the same way.
-- **Links.** A list of the links, file paths and `file:line` places on the screen, in a command's output or in the scrollback. Open, copy, or go to one. Following the link under the review cursor. Paths open in Basil or the editor of your choice.
-- **Sounds.** For the bell, success, failure, a long command that ended, new output in another tab, the edge of the scrollback, and per colour if wanted. Each with its own sound or none, spoken text or none, like in Basil.
-- **Search** in the scrollback, with matches read in their lines and counted.
-- **Per-program settings.** For example no key echo in vim, all symbols in Python.
+- Tab completions as a list: "2 of 3", with the command typed so far; Fish, zsh and bash. Matches of Fish's history search (Ctrl+R) are read
+- List of links, files and `file:line` places; open, copy, go to
+- Sounds and words for the bell, success, failure, long commands, other tabs, edges, suggestions and completions
+- Search in the scrollback, with counted matches
+- Settings per program
+- Still open: opening a file at its line in an editor of your choice
 
-## 0.3: triggers and watching
+## 0.3: triggers and watching (built, waiting for feedback)
 
-- **Triggers.** A pattern in the output (text or regular expression, optionally only of one program, or only in one colour) plays a sound, says something, sends a notification, silences or rewrites the line, puts a mark there, or types text after asking.
-- **Watching.** "Tell me when this command ends", "when it prints something", "when it has been quiet for 10 seconds", also while another app is in front.
-- **Long output.** A summary first: how many lines, how many of them red or yellow, and keys to go from one error to the next.
-- **Progress.** Bars and percentages as rising tones or every so many percent, instead of repeated lines. The progress reports programs send (OSC 9;4) read directly.
-- **Command history of a tab** as a list: command, status, duration, folder; go to, copy or read each output, run it again.
+- Triggers by text or regular expression, program and colour: sound, words, silence, notification, typing after asking
+- "Tell me when" a command ends, prints a text, or is quiet for 10 seconds, also from elsewhere
+- Summary of output with its errors and warnings, and keys from one to the next
+- Progress by each ten percent, tones or lines, also from programs' own reports (OSC 9;4)
+- List of the tab's commands: go to, read, copy output, run again
+- Still open: triggers that set a mark
 
-## 0.4: programs that fill the screen
+## 0.4: programs that fill the screen (first part built)
 
-- **Tables.** Columns recognised in output such as `ls -l`, `docker ps` or `kubectl get`: move by cell and hear the column's title.
-- **Regions.** Split screens (tmux, vim windows, htop) by their borders; review and follow one region alone, silence another such as a clock.
-- **Watched places.** Mark a line or an area and hear it with one key or whenever it changes.
-- **Diffs and colours in words.** Added and removed lines, errors and warnings named or given a different voice or pitch while reading.
-- Checked profiles for vim and Neovim, less and man, htop, fzf, lazygit, tmux, and coding agents that redraw their screen.
+- Table cells with their column titles
+- Parts of split screens: read, follow or silence one
+- Nine marked places, read by key or when they change
+- Colours of lines in words
+- Checked in tests with vim and less
+- Still open: checks with Neovim, htop, fzf, lazygit, tmux and coding agents; another pitch for coloured lines
 
-## 0.5: together with Basil
+## 0.5: together with Basil (Mint's side begun)
 
-- Open a terminal in Basil's folder, and Basil at the shell's folder with a file selected
-- Drop, paste and send file names between them, quoted correctly
+- Mint opens a window in a folder it is handed, which is how Basil starts terminals. Until Basil lists Mint, choose Custom command there with `open -a Mint {dir}`
+- Files dropped or pasted from Basil or the Finder become quoted names
+- Still open, with changes in Basil: Mint in its list of terminals; going to the shell's folder or a file in Basil from Mint
 - Shared look, sounds, voice settings and key names
 - Mint as Basil's terminal for its command line, by a documented interface that other apps can use too
 
@@ -52,7 +56,7 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - **Speech**: different voices for output, typing and prompts; a pronunciation dictionary; emoji and code reading modes; language detection; braille display output that follows the review cursor
 - **Servers**: shell integration over SSH, tmux control mode, an SSH host list shared with Basil
 - **Scripting**: Lua plugins like Basil's for triggers, commands and reading rules; AppleScript or Shortcuts
-- **Comfort**: command palette, update check inside the app, quick terminal on a global key, a first-launch guide
+- **Comfort**: update check inside the app, quick terminal on a global key, a first-launch guide
 
 ## Quality, in every version
 
