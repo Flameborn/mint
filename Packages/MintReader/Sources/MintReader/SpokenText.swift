@@ -6,15 +6,18 @@ public struct SpokenText: Sendable {
     public var symbols: SymbolLevel
     public var countsRepeated: Bool
     public var saysCapitals: Bool
+    private let pronunciations: [Pronunciation]
 
     public init(_ settings: MintSettings = MintSettings()) {
         symbols = settings.symbols
         countsRepeated = settings.countsRepeatedSymbols
         saysCapitals = settings.saysCapitals
+        pronunciations = settings.pronunciations.filter { !$0.text.isEmpty }
     }
 
     /// A line or part of one; empty when nothing in it can be spoken.
     public func line(_ text: String) -> String {
+        let text = pronounced(text)
         var result = ""
         var index = text.startIndex
         func add(_ word: String) {
@@ -47,10 +50,39 @@ public struct SpokenText: Sendable {
         return result.contains { $0.isLetter || $0.isNumber || !$0.isASCII } ? result : symbols == .none ? "" : result
     }
 
+    /// The user's own words put in, in one pass: what was put in is not looked at again.
+    private func pronounced(_ text: String) -> String {
+        guard !pronunciations.isEmpty else { return text }
+        func isWord(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "_" }
+        func next(_ rule: Pronunciation, from start: String.Index) -> Range<String.Index>? {
+            var start = start
+            while let found = text.range(of: rule.text, options: rule.ignoresCase ? .caseInsensitive : [], range: start..<text.endIndex) {
+                let isInside = found.lowerBound > text.startIndex && isWord(text[text.index(before: found.lowerBound)]) && isWord(text[found.lowerBound])
+                    || found.upperBound < text.endIndex && isWord(text[found.upperBound]) && isWord(text[text.index(before: found.upperBound)])
+                if !rule.isWholeWord || !isInside { return found }
+                start = text.index(after: found.lowerBound)
+            }
+            return nil
+        }
+        var waiting = pronunciations.compactMap { rule in next(rule, from: text.startIndex).map { (rule: rule, range: $0) } }
+        var result = "", index = text.startIndex
+        // The first in the line, and of those that start together the longest.
+        while let hit = waiting.min(by: { ($0.range.lowerBound, $1.range.upperBound) < ($1.range.lowerBound, $0.range.upperBound) }) {
+            result += text[index..<hit.range.lowerBound]
+            // Apart from its neighbours, or "->x" would be said as one word.
+            result += " " + hit.rule.spoken + " "
+            index = hit.range.upperBound
+            waiting = waiting.compactMap { item in item.range.lowerBound >= index ? item : next(item.rule, from: index).map { (item.rule, $0) } }
+        }
+        return result + text[index...]
+    }
+
     /// One character by name, for typing and reviewing by character.
     public func character(_ text: String) -> String {
         guard let character = text.first else { return "blank" }
         if character == " " || character == "\u{A0}" { return "space" }
+        // A symbol the user named; letters keep their names, or "a" could not be spelled.
+        if !character.isLetter, !character.isNumber, let own = pronunciations.first(where: { $0.text == String(character) }), !own.spoken.isEmpty { return own.spoken }
         if let name = Self.names[character] { return name }
         if Self.isDecoration(character) { return character.unicodeScalars.first?.properties.name?.lowercased() ?? "symbol" }
         if saysCapitals, character.isUppercase { return "cap \(character)" }

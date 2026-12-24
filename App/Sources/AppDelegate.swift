@@ -41,22 +41,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         isReady = true
-        if foldersToOpen.isEmpty { foldersToOpen = [nil] }
-        for folder in foldersToOpen { openWindow(folder: folder, asTabOf: nil) }
+        if toOpen.isEmpty { openWindow(folder: nil, asTabOf: nil) } else { open(toOpen) }
+        toOpen = []
         NSApp.activate()
     }
 
     private var isReady = false
-    private var foldersToOpen: [String?] = []
+    private var toOpen: [URL] = []
 
-    /// Folders handed over by Basil's Open Terminal, the Finder or `open -a Mint`: a window in each.
-    /// Of a file it is the folder it is in; nothing is ever run.
+    /// What other apps hand over (documented in docs/other-apps.md): a folder gets a window in it, a
+    /// script (.command or .tool) a window that runs it, any other file a window in its folder.
     func application(_ application: NSApplication, open urls: [URL]) {
-        let folders = urls.filter(\.isFileURL).map { url in
-            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            return (isFolder ? url : url.deletingLastPathComponent()).path(percentEncoded: false)
+        if isReady { open(urls.filter(\.isFileURL)) } else { toOpen += urls.filter(\.isFileURL) }
+    }
+
+    private func open(_ urls: [URL]) {
+        for url in urls {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isExecutableKey, .quarantinePropertiesKey])
+            if values?.isDirectory == true {
+                openWindow(folder: url.path(percentEncoded: false), asTabOf: nil)
+                continue
+            }
+            let isScript = ["command", "tool"].contains(url.pathExtension.lowercased()) && values?.isExecutable == true
+            let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+            guard isScript, values?.quarantineProperties == nil || confirms(url) else {
+                openWindow(folder: folder, asTabOf: nil)
+                continue
+            }
+            openWindow(folder: nil, asTabOf: nil, running: url.path(percentEncoded: false))
         }
-        if isReady { for folder in folders { openWindow(folder: folder, asTabOf: nil) } } else { foldersToOpen += folders }
+    }
+
+    /// macOS marks what was downloaded; that must not run by being opened.
+    private func confirms(_ script: URL) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Run \(script.lastPathComponent)?"
+        alert.informativeText = "This script was downloaded. It can do anything you can do. Without running it, Mint opens its folder."
+        alert.addButton(withTitle: "Do Not Run")
+        alert.addButton(withTitle: "Run")
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private func applySettings() {
@@ -64,12 +87,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for window in windows { window.applySettings() }
     }
 
-    private func openWindow(folder: String?, asTabOf parent: NSWindow?) {
+    private func openWindow(folder: String?, asTabOf parent: NSWindow?, running script: String? = nil) {
         let launch = fixture?.launch(folder: folder, version: version) ?? ShellLaunch(shell: settings.value.shell, folder: folder, version: version)
         do {
             let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
             controller.openWindow = { [weak self] in self?.openWindow(folder: $0, asTabOf: $1) }
             controller.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+            if let script { controller.runAtStart(script) }
             windows.append(controller)
             if let parent, let window = controller.window { parent.addTabbedWindow(window, ordered: .above) }
             controller.showWindow(nil)

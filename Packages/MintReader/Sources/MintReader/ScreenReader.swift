@@ -12,14 +12,19 @@ public struct Spoken: Equatable, Sendable {
         case prompt
         /// A line that is redrawn with another percentage.
         case progress
+        /// Mint's own words, such as an exit status.
+        case message
     }
 
     public var text: String
     public var kind: Kind
     /// The first colour in the line, when it has one.
     public var color: ScreenColor?
+    /// Where a line that was printed starts, unless a full-screen program drew it.
+    public var row: Int?
 
-    public init(_ text: String, _ kind: Kind, color: ScreenColor? = nil) {
+    public init(_ text: String, _ kind: Kind, color: ScreenColor? = nil, row: Int? = nil) {
+        self.row = row
         self.text = text
         self.kind = kind
         self.color = color
@@ -204,9 +209,10 @@ public final class ScreenReader {
             first = end.row - mostLines
             result.append(Spoken("\(skipped) lines skipped", .output))
         }
-        var output = "", prompt = "", color: ScreenColor?
+        var output = "", prompt = "", color: ScreenColor?, lineStart: Int?
         for (offset, row) in engine.rows(first..<end.row + 1).enumerated() {
             let index = first + offset
+            if lineStart == nil { lineStart = index }
             let from = index == start.row ? start.column : 0, to = index == end.row ? end.column : row.cells.count
             for column in from..<max(from, min(to, row.cells.count)) {
                 let cell = row.cells[column]
@@ -223,11 +229,12 @@ public final class ScreenReader {
             if !row.wraps || index == end.row {
                 for (text, kind) in [(output, Spoken.Kind.output), (prompt, .prompt)] {
                     let trimmed = text.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind, color: kind == .output ? color : nil)) }
+                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind, color: kind == .output ? color : nil, row: lineStart)) }
                 }
                 output = ""
                 prompt = ""
                 color = nil
+                lineStart = nil
             }
         }
         return result

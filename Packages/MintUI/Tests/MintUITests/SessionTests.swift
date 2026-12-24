@@ -164,6 +164,53 @@ struct SessionTests {
         #expect(TargetActions.fitting(.folder("/etc"), s).first?.title == "Go There")
     }
 
+    @Test func colouredLinesHaveAnotherPitchAndKindsOfSpeechTheirRole() async throws {
+        var s = MintSettings()
+        s.colorPitch = .problems
+        try await LiveSession.run(s) { live in
+            var items: [SpeechItem] = []
+            live.session.speaker.itemRecorder = { items.append($0) }
+            live.session.type("printf '\\e[31mbad\\e[0m\\nplain\\n\\e[32mgood\\e[0m\\n'; false")
+            try await live.wait("the status") { live.said.contains("Exit status 1") }
+            func item(_ text: String) -> SpeechItem? { items.last { $0.text == text } }
+            #expect(item("bad") == SpeechItem("bad", .output, pitch: 1.3) && item("plain") == SpeechItem("plain", .output) && item("good")?.pitch == 1)
+            #expect(item("Exit status 1")?.role == .message)
+            try await live.wait("the prompt") { items.contains { $0.role == .prompt } }
+            live.window.answer("a line")
+            #expect(items.last == SpeechItem("a line", .keys))
+        }
+    }
+
+    @Test func triggersMarkLines() async throws {
+        var s = MintSettings(), t = Trigger()
+        t.pattern = "error"
+        t.marks = true
+        s.triggers = [t]
+        try await LiveSession.run(s) { live in
+            live.session.type("clear; printf 'one\\nan err''or here\\nthree\\nerr''or two\\nend\\n'")
+            try await live.wait("the end") { live.said.contains("end") }
+            #expect(live.said.contains("an error here"))
+            #expect(live.session.review.moveMark(-1) == "error two")
+            #expect(live.session.review.moveMark(-1) == "an error here")
+            #expect(live.session.review.moveMark(-1) == "No earlier mark")
+        }
+    }
+
+    @Test func scriptsRunAtTheFirstPrompt() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mint script \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("it's.command")
+        try Data("#!/bin/sh\necho ran\nexit 3\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let live = try LiveSession(MintSettings())
+        defer { live.close() }
+        live.window.runAtStart(script.path)
+        // The shell stays, and says how it went.
+        try await live.wait("the status") { live.said.contains("ran") && live.said.contains("Exit status 3") }
+        #expect(live.session.history.count == 1 && !live.session.hasEnded)
+    }
+
     @Test func progressIsToldInSteps() async throws {
         try await LiveSession.run { live in
             live.session.type("for i in 1 5 12 18 25 31; do printf '\\r%d%%' $i; sleep 0.2; done; echo; printf '\\e]9;4;1;70\\e\\\\'; sleep 0.3; echo end")

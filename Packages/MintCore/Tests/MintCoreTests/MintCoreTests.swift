@@ -65,3 +65,22 @@ struct SettingsTests {
         #expect(try JSONDecoder().decode(MintSettings.self, from: JSONEncoder().encode(s)) == s)
     }
 }
+
+struct SettingsUpdateTests {
+    @Test func triggersOfOlderVersionsAreKept() throws {
+        // As 0.1.0 wrote them before triggers could mark lines.
+        let old = #"{"triggers":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"n","isEnabled":true,"pattern":"p","isRegex":true,"ignoresCase":false,"program":"","color":"","sound":"Glass","speaks":"","silences":false,"notifies":false,"types":""}],"voice":{"rate":0.7}}"#
+        let settings = try JSONDecoder().decode(MintSettings.self, from: Data(old.utf8))
+        #expect(settings.triggers.count == 1 && settings.triggers[0].pattern == "p" && settings.triggers[0].isRegex && settings.triggers[0].sound == "Glass")
+        #expect(settings.voice.rate == 0.7 && settings.voices.isEmpty)
+    }
+
+    @Test func newSettingsSurviveSaving() throws {
+        var settings = MintSettings()
+        settings.voices["keys"] = VoiceSettings()
+        settings.voices["keys"]?.pitch = 1.5
+        settings.pronunciations = [Pronunciation("kubectl", "cube control")]
+        settings.colorPitch = .problems
+        #expect(try JSONDecoder().decode(MintSettings.self, from: JSONEncoder().encode(settings)) == settings)
+    }
+}

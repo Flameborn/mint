@@ -226,6 +226,25 @@ public final class ReviewCursor {
         find(delta) { Severity($0) != nil } ?? (delta < 0 ? "No earlier problem" : "No later problem")
     }
 
+    /// Lines that triggers marked, in the order they were printed.
+    private var marks: [TextMark] = []
+
+    public func addMark(row: Int) {
+        guard let new = engine.mark(ScreenPosition(row: row, column: 0)) else { return }
+        marks.append(new)
+        if marks.count > 1000 { engine.release(marks.removeFirst()) }
+    }
+
+    /// To the next marked line, up or down.
+    public func moveMark(_ delta: Int) -> String {
+        let here = position.row, rows = marks.compactMap { engine.position(of: $0)?.row }
+        guard let row = delta < 0 ? rows.filter({ $0 < here }).max() : rows.filter({ $0 > here }).min() else {
+            return delta < 0 ? "No earlier mark" : "No later mark"
+        }
+        move(to: ScreenPosition(row: row, column: 0))
+        return line()
+    }
+
     /// Goes to the next line that `matches` and reads it; nil when there is none.
     private func find(_ delta: Int, _ matches: (ScreenRow) -> Bool) -> String? {
         let last = lastRow, chunk = 500

@@ -1,11 +1,26 @@
 import Foundation
+import MintCore
+
+/// One text to say, and how.
+public struct SpeechItem: Sendable, Equatable {
+    public var text: String
+    public var role: SpeechRole
+    /// Times the pitch of the voice.
+    public var pitch: Double
+
+    public init(_ text: String, _ role: SpeechRole = .output, pitch: Double = 1) {
+        self.text = text
+        self.role = role
+        self.pitch = pitch
+    }
+}
 
 /// A voice that says one text at a time.
 @MainActor
 public protocol Voice: AnyObject {
     /// Called when a text was said to its end, not when it was stopped.
     var onFinish: (() -> Void)? { get set }
-    func say(_ text: String)
+    func say(_ item: SpeechItem)
     func stop()
 }
 
@@ -15,7 +30,7 @@ public protocol Voice: AnyObject {
 @MainActor
 public final class SpeechQueue {
     private let voice: any Voice
-    private var waiting: [String] = []
+    private var waiting: [SpeechItem] = []
     private var dropped = 0
     public private(set) var isSpeaking = false
     public var mostWaiting: Int
@@ -30,10 +45,10 @@ public final class SpeechQueue {
         }
     }
 
-    public func say(_ text: String, interrupting: Bool) {
+    public func say(_ item: SpeechItem, interrupting: Bool) {
         if interrupting { stop() }
-        guard !text.isEmpty else { return }
-        waiting.append(text)
+        guard !item.text.isEmpty else { return }
+        waiting.append(item)
         if waiting.count > mostWaiting {
             dropped += waiting.count - mostWaiting
             waiting.removeFirst(waiting.count - mostWaiting)
@@ -56,7 +71,7 @@ public final class SpeechQueue {
         if dropped > 0 {
             let count = dropped
             dropped = 0
-            voice.say("\(count) lines skipped")
+            voice.say(SpeechItem("\(count) lines skipped", .message))
         } else {
             voice.say(waiting.removeFirst())
         }

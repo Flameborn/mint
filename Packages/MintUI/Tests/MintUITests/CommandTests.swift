@@ -20,6 +20,20 @@ struct CommandTests {
         for command in registry.allCommands { #expect(command.menu.map(BuiltinCommands.menus.contains) == true) }
     }
 
+    @Test func theActionKeyIsReturnAndKeypadEnter() {
+        let registry = MintCommands()
+        BuiltinCommands.register(in: registry)
+        #expect(registry.command(for: KeyChord(.enter), reviewing: true)?.id == "review.act")
+        #expect(registry.command(for: KeyChord(.numpad("enter")), reviewing: false)?.id == "review.act")
+        #expect(registry.command(for: KeyChord(.enter, .shift), reviewing: true)?.id == "review.actions")
+        #expect(registry.command(for: KeyChord(.numpad("enter"), .shift), reviewing: false)?.id == "review.actions")
+        #expect(registry.command(for: KeyChord(.backspace), reviewing: true)?.id == "review.toCursor")
+        #expect(registry.command(for: KeyChord(.numpad("0"), .shift), reviewing: false)?.id == "review.toCursor")
+        #expect(registry.command(for: KeyChord(.numpad("5"), .shift), reviewing: false)?.id == "edit.select")
+        // Return without the layer is the shell's.
+        #expect(registry.command(for: KeyChord(.enter), reviewing: false) == nil)
+    }
+
     @Test func numpadIsToldApartFromTheDigits() throws {
         func event(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
             try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,

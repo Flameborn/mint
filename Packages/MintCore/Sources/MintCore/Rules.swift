@@ -77,7 +77,52 @@ public struct Trigger: Codable, Sendable, Equatable, Identifiable {
     public var notifies = false
     /// Typed into the program after asking.
     public var types = ""
+    /// The review cursor can jump to the line.
+    public var marks = false
     public init() {}
+
+    /// Missing fields keep their defaults: one new field must not cost the user all triggers.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ path: WritableKeyPath<Trigger, T>, _ t: inout Trigger) {
+            if let value = try? c.decode(T.self, forKey: key) { t[keyPath: path] = value }
+        }
+        var t = Trigger()
+        read(.id, \.id, &t)
+        read(.name, \.name, &t)
+        read(.isEnabled, \.isEnabled, &t)
+        read(.pattern, \.pattern, &t)
+        read(.isRegex, \.isRegex, &t)
+        read(.ignoresCase, \.ignoresCase, &t)
+        read(.program, \.program, &t)
+        read(.color, \.color, &t)
+        read(.sound, \.sound, &t)
+        read(.speaks, \.speaks, &t)
+        read(.silences, \.silences, &t)
+        read(.notifies, \.notifies, &t)
+        read(.types, \.types, &t)
+        read(.marks, \.marks, &t)
+        self = t
+    }
+}
+
+/// How a word or symbol is said.
+public struct Pronunciation: Codable, Sendable, Equatable, Identifiable {
+    public var id = UUID()
+    /// As it is on the screen.
+    public var text = ""
+    /// Empty: it is not said at all.
+    public var spoken = ""
+    /// Not inside a longer word.
+    public var isWholeWord = true
+    public var ignoresCase = true
+
+    public init(_ text: String = "", _ spoken: String = "", isWholeWord: Bool = true, ignoresCase: Bool = true) {
+        self.text = text
+        self.spoken = spoken
+        self.isWholeWord = isWholeWord
+        self.ignoresCase = ignoresCase
+    }
 }
 
 /// How progress bars and percentages are told.

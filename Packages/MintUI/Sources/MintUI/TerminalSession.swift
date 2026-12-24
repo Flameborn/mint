@@ -138,6 +138,7 @@ final class TerminalSession {
         statusTimer?.invalidate()
         completionTimer?.invalidate()
         quietTimer?.invalidate()
+        firstTimer?.invalidate()
         pty?.hangUp()
         pty = nil
     }
@@ -210,7 +211,9 @@ final class TerminalSession {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         case .promptStarted: break
-        case .inputStarted: ended?.promptIsDone = true
+        case .inputStarted:
+            ended?.promptIsDone = true
+            typeFirst()
         case .commandStarted(let command):
             running = (command, Date(), localFolder)
             progress = ProgressSteps()
@@ -235,7 +238,7 @@ final class TerminalSession {
         if let status {
             // After the output, before the new prompt.
             let index = spoken.lastIndex { $0.kind != .prompt }.map { $0 + 1 } ?? 0
-            spoken.insert(Spoken(status, .prompt), at: index)
+            spoken.insert(Spoken(status, .message), at: index)
         }
         updateSecureEntry()
         if Date() < quietUntil { spoken.removeAll { $0.kind == .reply } }
@@ -252,20 +255,38 @@ final class TerminalSession {
         let text = SpokenText(settings)
         if let first = spoken.first, first.kind == .reply {
             // Already in words: characters have been named, and lines are read as they are.
-            speaker.say(lines: spoken.map { $0.text.count > 1 ? text.line($0.text) : $0.text }.filter { !$0.isEmpty }, interrupting: true)
+            speaker.say(spoken.map { SpeechItem($0.text.count > 1 ? text.line($0.text) : $0.text, Self.role($0.kind)) }.filter { !$0.text.isEmpty }, interrupting: true)
         } else if !isQuiet {
-            var lines = spoken.compactMap { line -> String? in
+            var items = spoken.compactMap { line -> SpeechItem? in
                 if line.kind == .progress, let percent = Percentage.find(line.text) {
                     tellProgress(percent, bar: String(line.text.prefix { !$0.isNumber }), line: line.text)
                     return nil
                 }
                 let words = text.line(line.text)
-                return words.isEmpty ? nil : colorName(line).map { "\($0): \(words)" } ?? words
+                return words.isEmpty ? nil : SpeechItem(colorName(line).map { "\($0): \(words)" } ?? words, Self.role(line.kind), pitch: pitch(line))
             }
-            if lines.count > 401 { lines = ["\(lines.count - 400) lines skipped"] + lines.suffix(400) }
-            if !lines.isEmpty { speaker.say(lines: lines, interrupting: false) }
+            if items.count > 401 { items = [SpeechItem("\(items.count - 400) lines skipped", .message)] + items.suffix(400) }
+            if !items.isEmpty { speaker.say(items, interrupting: false) }
         }
-        for place in changedPlaces { speaker.say(place, interrupting: false) }
+        for place in changedPlaces { speaker.say(place, .output, interrupting: false) }
+    }
+
+    private static func role(_ kind: Spoken.Kind) -> SpeechRole {
+        switch kind {
+        case .reply: .keys
+        case .output, .progress: .output
+        case .prompt: .prompt
+        case .message: .message
+        }
+    }
+
+    /// Red highest, yellow a little higher, other colours lower than plain lines.
+    private func pitch(_ line: Spoken) -> Double {
+        guard settings.colorPitch != .none, line.kind == .output, let color = line.color else { return 1 }
+        let name = StyleNames.name(color)
+        if name.contains("red") { return 1.3 }
+        if name.contains("yellow") { return 1.15 }
+        return settings.colorPitch == .all ? 0.85 : 1
     }
 
     private func colorName(_ line: Spoken) -> String? {
@@ -315,6 +336,7 @@ final class TerminalSession {
             var result: Spoken? = line
             for hit in triggers.hits(line, program: program) {
                 sounds.play(hit.trigger.sound)
+                if hit.trigger.marks, let row = line.row { review.addMark(row: row) }
                 if hit.trigger.silences { result = nil }
                 if !hit.spoken.isEmpty {
                     result = nil
@@ -325,6 +347,23 @@ final class TerminalSession {
             }
             return result
         }
+    }
+
+    /// Typed at the first prompt, for windows opened to run something.
+    var firstCommand: String? {
+        didSet {
+            guard firstCommand != nil else { return }
+            // Shells without marks do not tell when they are ready.
+            firstTimer = .scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.typeFirst() } }
+        }
+    }
+    private var firstTimer: Timer?
+
+    private func typeFirst() {
+        guard let command = firstCommand else { return }
+        firstCommand = nil
+        firstTimer?.invalidate()
+        type(command)
     }
 
     func type(_ text: String) {
@@ -381,7 +420,7 @@ final class TerminalSession {
         case .none: break
         case .tones: if progress.step(percent, bar: bar, size: 1) != nil, speaker.recorder == nil { Self.tones.play(percent: percent) }
         case .tenPercent: if let step = progress.step(percent, bar: bar) { speaker.say("\(step) percent", interrupting: false) }
-        case .lines: if progress.step(percent, bar: bar) != nil { speaker.say(SpokenText(settings).line(line), interrupting: false) }
+        case .lines: if progress.step(percent, bar: bar) != nil { speaker.say(SpokenText(settings).line(line), .output, interrupting: false) }
         }
     }
 
@@ -580,12 +619,12 @@ final class TerminalSession {
         guard isActive, let list = CompletionList(reader.screen, reader.line) else { return }
         completions = (list, list.selectedIndex ?? 0, reader.typedText, list.selectedIndex != nil)
         feedback(.completions)
-        speaker.say(completionText)
+        speaker.say(completionText, .keys)
     }
 
     private func announceHistoryMatch() {
         guard isActive, let list = CompletionList(reader.screen, reader.line), list.isHistory else { return }
-        speaker.say(list.items.first(where: \.isSelected).map { SpokenText(settings).line($0.text) } ?? "No match", interrupting: false)
+        speaker.say(list.items.first(where: \.isSelected).map { SpokenText(settings).line($0.text) } ?? "No match", .keys, interrupting: false)
     }
 
     /// "git status, Show the working tree status, 2 of 3".
@@ -612,7 +651,7 @@ final class TerminalSession {
             completions = nil
             quietUntil = Date().addingTimeInterval(0.4)
             let item = open.list.items[open.index - open.list.firstIndex].text
-            speaker.say(SpokenText(settings).line(open.shellHasSelection ? reader.typedText : CompletionList.command(open.typed, with: item)))
+            speaker.say(SpokenText(settings).line(open.shellHasSelection ? reader.typedText : CompletionList.command(open.typed, with: item)), .keys)
             if completesInShell {
                 // Return takes the selected item without running the command.
                 press((open.shellHasSelection ? [] : [(.tab, false)]) + [(.enter, false)])
@@ -644,7 +683,7 @@ final class TerminalSession {
         } else {
             open.index = (open.index + delta + open.list.total) % open.list.total
             completions = open
-            speaker.say(completionText)
+            speaker.say(completionText, .keys)
         }
         return true
     }
@@ -683,7 +722,7 @@ final class TerminalSession {
         guard isActive, let suggestion = reader.suggestedCommand else { return }
         announcedSuggestion = suggestion
         feedback(.suggestion)
-        if settings.speaksSuggestions { speaker.say(SpokenText(settings).line(suggestion), interrupting: false) }
+        if settings.speaksSuggestions { speaker.say(SpokenText(settings).line(suggestion), .keys, interrupting: false) }
     }
 
     var suggestionText: String { reader.suggestedCommand.map { SpokenText(settings).line($0) } ?? "No suggestion" }
@@ -699,7 +738,7 @@ final class TerminalSession {
             prepareForInput(kind)
             updateSecureEntry()
             // Nothing appears on the screen for a password.
-            if kind == .character, settings.keyEcho.speaksCharacters, isReadingPassword { speaker.say("star") }
+            if kind == .character, settings.keyEcho.speaksCharacters, isReadingPassword { speaker.say("star", .keys) }
         }
         pty?.write(bytes)
     }

@@ -75,7 +75,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     func answer(_ text: String) {
         // The short words for an edge have a sound of their own, if the user wants one.
         if ["Top", "Bottom", "Start", "End"].contains(where: { text == $0 || text.hasPrefix($0 + ", ") }) { session.feedback(.edge) }
-        session.speaker.say(text)
+        session.speaker.say(text, .keys)
         terminal.showReviewCursor()
     }
 
@@ -111,6 +111,14 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
             return
         }
         session.paste(text)
+    }
+
+    /// Opened to run a script that another app handed over: typed at the first prompt, like Terminal does.
+    public func runAtStart(_ script: String) { session.firstCommand = ShellQuoting.escape(script) }
+
+    func showFolderInBasil() {
+        guard let folder = session.localFolder else { return session.speaker.say("The shell's folder is not known") }
+        Basil.show(folder) { [weak self] in self?.session.speaker.say($0) }
     }
 
     // MARK: Lists

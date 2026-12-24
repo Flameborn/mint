@@ -25,6 +25,7 @@ public enum BuiltinCommands {
         add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.openWindow?($0.session.localFolder, $0.window) }
         add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }
         add("history.show", "Commands of This Tab...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }
+        add("folder.basil", "Show Folder in Basil", "Shell", [key("b", .command)], review: [key("b")]) { $0.showFolderInBasil() }
         add("window.close", "Close", "Shell", [key("w", .command)]) { $0.window?.performClose(nil) }
 
         // Edit
@@ -38,7 +39,7 @@ public enum BuiltinCommands {
             $0.copy(lines.joined(separator: "\n"), "Copied \(lines.count) line\(lines.count == 1 ? "" : "s") of output")
         }
         add("edit.paste", "Paste", "Edit", [key("v", .command)]) { $0.paste() }
-        add("edit.select", "Start or Cancel Selection", "Edit", [pad("enter", .shift)], review: [key("r")]) {
+        add("edit.select", "Start or Cancel Selection", "Edit", [pad("5", .shift)], review: [key("r")]) {
             if $0.session.review.isSelecting {
                 _ = $0.session.review.finishSelection()
                 $0.answer("Selection cancelled")
@@ -83,7 +84,7 @@ public enum BuiltinCommands {
         }
         add("review.previousCommand", "Previous Command", "Review", [pad("/"), KeyChord(.up, .command)], review: [key("p")]) { $0.answer($0.session.review.moveCommand(-1)) }
         add("review.nextCommand", "Next Command", "Review", [pad("*"), KeyChord(.down, .command)], review: [key("n")]) { $0.answer($0.session.review.moveCommand(1)) }
-        add("review.toCursor", "Back to the Cursor", "Review", [pad("enter")], review: [KeyChord(.enter)]) {
+        add("review.toCursor", "Back to the Cursor", "Review", [pad("0", .shift)], review: [KeyChord(.backspace)]) {
             $0.session.review.reset()
             $0.answer($0.session.review.line())
         }
@@ -95,13 +96,15 @@ public enum BuiltinCommands {
         add("review.searchDown", "Later Match", "Review", [KeyChord(.right, [.command, .option])], review: [key(".")]) { $0.searchNext(1) }
         add("review.previousProblem", "Previous Error or Warning", "Review", [KeyChord(.up, [.command, .shift])], review: [key("e")]) { $0.answer($0.session.review.moveProblem(-1)) }
         add("review.nextProblem", "Next Error or Warning", "Review", [KeyChord(.down, [.command, .shift])], review: [key("e", .shift)]) { $0.answer($0.session.review.moveProblem(1)) }
+        add("review.previousMark", "Previous Marked Line", "Review", [], review: [key("m")]) { $0.answer($0.session.review.moveMark(-1)) }
+        add("review.nextMark", "Next Marked Line", "Review", [], review: [key("m", .shift)]) { $0.answer($0.session.review.moveMark(1)) }
         add("review.cellLeft", "Previous Table Cell", "Review", [], review: [KeyChord(.left, .shift)]) { $0.answer($0.session.review.moveCell(across: -1, down: 0)) }
         add("review.cellRight", "Next Table Cell", "Review", [], review: [KeyChord(.right, .shift)]) { $0.answer($0.session.review.moveCell(across: 1, down: 0)) }
         add("review.cellUp", "Table Cell Above", "Review", [], review: [KeyChord(.up, .shift)]) { $0.answer($0.session.review.moveCell(across: 0, down: -1)) }
         add("review.cellDown", "Table Cell Below", "Review", [], review: [KeyChord(.down, .shift)]) { $0.answer($0.session.review.moveCell(across: 0, down: 1)) }
         add("links.show", "Links...", "Review", [key("l", [.command, .shift])], review: [key("l")]) { $0.showLinks() }
-        add("review.act", "Open or Go There", "Review", [KeyChord(.enter, .command)], review: [key("o")]) { $0.act() }
-        add("review.actions", "Actions...", "Review", [KeyChord(.enter, [.command, .shift])], review: [key("o", .shift)]) { $0.showActions() }
+        add("review.act", "Open or Go There", "Review", [pad("enter"), KeyChord(.enter, .command)], review: [KeyChord(.enter)]) { $0.act() }
+        add("review.actions", "Actions...", "Review", [pad("enter", .shift), KeyChord(.enter, [.command, .shift])], review: [KeyChord(.enter, .shift)]) { $0.showActions() }
 
         // Screen
         add("region.read", "Read This Part of the Screen", "Screen", [key("r", [.command, .shift])], review: [key("v")]) { $0.session.speaker.say(lines: $0.session.readRegion(), interrupting: true) }

@@ -14,10 +14,10 @@ struct SystemVoiceTests {
         let voice = SystemVoice(settings: settings)
         var ends = 0
         voice.onFinish = { ends += 1 }
-        voice.say("A long text that is stopped before anyone could have read it to its end")
+        voice.say(SpeechItem("A long text that is stopped before anyone could have read it to its end"))
         try await Task.sleep(for: .milliseconds(100))
         voice.stop()
-        voice.say("ok")
+        voice.say(SpeechItem("ok"))
         for _ in 0..<500 where ends == 0 { try await Task.sleep(for: .milliseconds(20)) }
         try await Task.sleep(for: .milliseconds(300))
         #expect(ends == 1)

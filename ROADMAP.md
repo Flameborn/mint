@@ -26,35 +26,36 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 
 ## 0.3: triggers and watching (built, waiting for feedback)
 
-- Triggers by text or regular expression, program and colour: sound, words, silence, notification, typing after asking
+- Triggers by text or regular expression, program and colour: sound, words, silence, notification, typing after asking, marking the line for the review cursor
 - "Tell me when" a command ends, prints a text, or is quiet for 10 seconds, also from elsewhere
 - Summary of output with its errors and warnings, and keys from one to the next
 - Progress by each ten percent, tones or lines, also from programs' own reports (OSC 9;4)
 - List of the tab's commands: go to, read, copy output, run again
-- Still open: triggers that set a mark
 
 ## 0.4: programs that fill the screen (first part built)
 
 - Table cells with their column titles
 - Parts of split screens: read, follow or silence one
 - Nine marked places, read by key or when they change
-- Colours of lines in words
+- Colours of lines in words, or by another pitch
 - Checked in tests with vim and less
-- Still open: checks with Neovim, htop, fzf, lazygit, tmux and coding agents; another pitch for coloured lines
+- Still open: checks with Neovim, htop, fzf, lazygit, tmux and coding agents
 
 ## 0.5: together with Basil (Mint's side begun)
 
 - Mint opens a window in a folder it is handed, which is how Basil starts terminals. Basil lists it among its terminals
 - Files dropped or pasted from Basil or the Finder become quoted names
 - Show in Basil, in the menu of the action key
-- Still open: a key that shows the shell's folder in Basil
+- Cmd+B shows the shell's folder in Basil
+- Mint runs scripts that other apps hand it (`docs/other-apps.md`)
+- Still open: Basil's Start menu runs its terminal commands in Mint (a change in Basil)
 - Shared look, sounds, voice settings and key names
 - Mint as Basil's terminal for its command line, by a documented interface that other apps can use too
 
 ## Later
 
 - **Terminal**: split panes, profiles, colour themes, saved window arrangements, find and replace of keys sent, inline images (Kitty and iTerm2) with their descriptions, drawing with Metal if CoreText is ever too slow, ligatures
-- **Speech**: different voices for output, typing and prompts; a pronunciation dictionary; emoji and code reading modes; language detection; braille display output that follows the review cursor
+- **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary): emoji and code reading modes; language detection; braille display output that follows the review cursor
 - **Servers**: shell integration over SSH, tmux control mode, an SSH host list shared with Basil
 - **Scripting**: Lua plugins like Basil's for triggers, commands and reading rules; AppleScript or Shortcuts
 - **Comfort**: update check inside the app, quick terminal on a global key, a first-launch guide

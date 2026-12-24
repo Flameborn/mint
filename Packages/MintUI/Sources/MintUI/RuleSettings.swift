@@ -135,6 +135,7 @@ struct TriggerSettingsView: View {
                 Field("Say instead of the line") { TextField("", text: $trigger.speaks, prompt: Text("$0 is what matched, $1 the first group")) }
                 Switch("Do not read the line", $trigger.silences)
                 Switch("Show a notification", $trigger.notifies)
+                Switch("Mark the line, to jump to with M while reviewing", $trigger.marks)
                 Field("Type, after asking") { TextField("", text: $trigger.types, prompt: Text("Nothing")) }
             }
         }
@@ -170,6 +171,21 @@ struct ProgramSettingsView: View {
             Text("As everywhere").tag(Bool?.none)
             Text("Yes").tag(Bool?.some(true))
             Text("No").tag(Bool?.some(false))
+        }
+    }
+}
+
+struct PronunciationSettingsView: View {
+    @Bindable var store: SettingsStore
+
+    var body: some View {
+        RuleList(name: "Word", rules: $store.value.pronunciations, make: { Pronunciation() }, title: { word in
+            word.text.isEmpty ? "New word" : "\(word.text), \(word.spoken.isEmpty ? "not said" : word.spoken)"
+        }) { $word in
+            Field("Text on the screen") { TextField("", text: $word.text, prompt: Text("kubectl")) }
+            Field("Say") { TextField("", text: $word.spoken, prompt: Text("Nothing is said")) }
+            Switch("Only as a whole word", $word.isWholeWord)
+            Switch("Upper and lower case are the same", $word.ignoresCase)
         }
     }
 }

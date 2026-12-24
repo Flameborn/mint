@@ -20,6 +20,7 @@ public final class SettingsWindowController: NSWindowController {
         }
         add("Voice", VoiceSettingsView(store: settings))
         add("Reading", ReadingSettingsView(store: settings))
+        add("Words", PronunciationSettingsView(store: settings))
         add("Sounds", SoundSettingsView(store: settings))
         add("Triggers", TriggerSettingsView(store: settings))
         add("Programs", ProgramSettingsView(store: settings))
@@ -100,8 +101,21 @@ private func milliseconds(_ value: Double) -> String { "\(Int((value * 1000).rou
 
 struct VoiceSettingsView: View {
     @Bindable var store: SettingsStore
+    @State private var role = SpeechRole.output
     @State private var preview: SystemVoice?
     private let languages = SystemVoice.languages()
+
+    /// The voice that is being changed: programs' output has the main one, which the others use too
+    /// until they get their own.
+    private var voice: Binding<VoiceSettings> {
+        Binding(get: { role == .output ? store.value.voice : store.value.voices[role.rawValue] ?? store.value.voice }, set: {
+            if role == .output { store.value.voice = $0 } else { store.value.voices[role.rawValue] = $0 }
+        })
+    }
+
+    private var hasOwnVoice: Binding<Bool> {
+        Binding(get: { store.value.voices[role.rawValue] != nil }, set: { store.value.voices[role.rawValue] = $0 ? store.value.voice : nil })
+    }
 
     var body: some View {
         Form {
@@ -110,27 +124,36 @@ struct VoiceSettingsView: View {
                 Text("VoiceOver").tag(SpeechOutput.voiceOver)
             }
             Section("Mint's voice") {
-                Picker("Language", selection: Binding(get: { store.value.voice.language }, set: {
-                    store.value.voice.language = $0
-                    // The voice speaks another language: use the new language's own.
-                    store.value.voice.identifier = nil
-                })) {
-                    Text("System language").tag(String?.none)
-                    ForEach(languages, id: \.code) { Text($0.name).tag(String?.some($0.code)) }
+                Picker("Voice for", selection: $role) {
+                    Text("Everything without its own").tag(SpeechRole.output)
+                    Text("Typing and reviewing").tag(SpeechRole.keys)
+                    Text("Prompts").tag(SpeechRole.prompt)
+                    Text("Mint's own messages").tag(SpeechRole.message)
                 }
-                Picker("Voice", selection: $store.value.voice.identifier) {
-                    Text("Default for the language").tag(String?.none)
-                    ForEach(SystemVoice.voices(language: store.value.voice.language)) { voice in
-                        Text(store.value.voice.language == nil ? "\(voice.name), \(voice.language)" : voice.name).tag(String?.some(voice.id))
+                if role != .output { Switch("It has its own voice", hasOwnVoice) }
+                if role == .output || hasOwnVoice.wrappedValue {
+                    Picker("Language", selection: Binding(get: { voice.wrappedValue.language }, set: {
+                        voice.wrappedValue.language = $0
+                        // The voice speaks another language: use the new language's own.
+                        voice.wrappedValue.identifier = nil
+                    })) {
+                        Text("System language").tag(String?.none)
+                        ForEach(languages, id: \.code) { Text($0.name).tag(String?.some($0.code)) }
                     }
-                }
-                Level(title: "Rate", value: $store.value.voice.rate, range: 0...1, step: 0.02, text: percent)
-                Level(title: "Pitch", value: $store.value.voice.pitch, range: 0.5...2, step: 0.05, text: percent)
-                Level(title: "Volume", value: $store.value.voice.volume, range: 0...1, step: 0.05, text: percent)
-                Button("Try the Voice") {
-                    preview?.stop()
-                    preview = SystemVoice(settings: store.value.voice)
-                    preview?.say("This is how Mint reads your terminal.")
+                    Picker("Voice", selection: voice.identifier) {
+                        Text("Default for the language").tag(String?.none)
+                        ForEach(SystemVoice.voices(language: voice.wrappedValue.language)) { choice in
+                            Text(voice.wrappedValue.language == nil ? "\(choice.name), \(choice.language)" : choice.name).tag(String?.some(choice.id))
+                        }
+                    }
+                    Level(title: "Rate", value: voice.rate, range: 0...1, step: 0.02, text: percent)
+                    Level(title: "Pitch", value: voice.pitch, range: 0.5...2, step: 0.05, text: percent)
+                    Level(title: "Volume", value: voice.volume, range: 0...1, step: 0.05, text: percent)
+                    Button("Try the Voice") {
+                        preview?.stop()
+                        preview = SystemVoice(settings: voice.wrappedValue)
+                        preview?.say(SpeechItem("This is how Mint reads your terminal."))
+                    }
                 }
             }
             Text("More voices can be added in System Settings, Accessibility, Read and Speak.").foregroundStyle(Color.primary.opacity(0.85))
@@ -153,6 +176,11 @@ struct ReadingSettingsView: View {
                     Text("Every ten percent").tag(ProgressReading.tenPercent)
                     Text("Rising tones").tag(ProgressReading.tones)
                     Text("The whole line every ten percent").tag(ProgressReading.lines)
+                }
+                Picker("Another pitch for coloured lines", selection: $store.value.colorPitch) {
+                    Text("Never").tag(ColorReading.none)
+                    Text("Red and yellow ones").tag(ColorReading.problems)
+                    Text("All coloured ones").tag(ColorReading.all)
                 }
                 Picker("Say the colour of lines", selection: $store.value.colorReading) {
                     Text("Never").tag(ColorReading.none)

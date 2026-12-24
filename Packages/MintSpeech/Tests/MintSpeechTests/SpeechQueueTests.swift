@@ -6,7 +6,7 @@ private final class FakeVoice: Voice {
     var onFinish: (() -> Void)?
     var said: [String] = []
     var stops = 0
-    func say(_ text: String) { said.append(text) }
+    func say(_ item: SpeechItem) { said.append(item.text) }
     func stop() { stops += 1 }
 }
 
@@ -14,13 +14,13 @@ private final class FakeVoice: Voice {
 struct SpeechQueueTests {
     @Test func outputWaitsAndAnswersInterrupt() {
         let voice = FakeVoice(), queue = SpeechQueue(voice: voice)
-        queue.say("one", interrupting: false)
-        queue.say("two", interrupting: false)
+        queue.say(SpeechItem("one"), interrupting: false)
+        queue.say(SpeechItem("two"), interrupting: false)
         #expect(voice.said == ["one"])
         voice.onFinish?()
         #expect(voice.said == ["one", "two"])
-        queue.say("three", interrupting: false)
-        queue.say("key", interrupting: true)
+        queue.say(SpeechItem("three"), interrupting: false)
+        queue.say(SpeechItem("key"), interrupting: true)
         #expect(voice.said == ["one", "two", "key"])
         #expect(voice.stops == 1)
         voice.onFinish?()
@@ -29,7 +29,7 @@ struct SpeechQueueTests {
 
     @Test func floodsAreCountedNotKept() {
         let voice = FakeVoice(), queue = SpeechQueue(voice: voice, mostWaiting: 3)
-        for i in 0..<10 { queue.say("\(i)", interrupting: false) }
+        for i in 0..<10 { queue.say(SpeechItem("\(i)"), interrupting: false) }
         for _ in 0..<4 { voice.onFinish?() }
         #expect(voice.said == ["0", "6 lines skipped", "7", "8", "9"])
     }

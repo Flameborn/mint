@@ -42,6 +42,11 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: None
             LSItemContentTypes: [public.folder]
+          # Scripts that Basil and others hand over to be run.
+          - CFBundleTypeName: Terminal Script
+            CFBundleTypeRole: Shell
+            LSHandlerRank: None
+            LSItemContentTypes: [com.apple.terminal.shell-script]
         # macOS asks on behalf of Mint when a program in the terminal wants one of these. Without
         # the text the program is refused or ended without a question.
         NSAppleEventsUsageDescription: A program in Mint wants to control another app.

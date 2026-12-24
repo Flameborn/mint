@@ -30,6 +30,7 @@ Not checked yet, because no test can hear it:
 - First round: the working core. Triggers, sounds, links and the completion list come after feedback.
 - Building, releasing and signing work exactly as in Basil.
 - An action key in the review cursor, with Shift a menu, "so you don't need to type as much if you choose to". On a folder it goes there in the shell. On a file it opens the default app, or the editor chosen in the settings when the output names a line. The menu always has the others.
+- The action key is Return in the review layer and Enter on the keypad, with Shift the menu. Back to the Cursor is Backspace and keypad Shift+0; a selection starts with R and keypad Shift+5.
 - Basil shows what Mint sends in its active pane, in the current tab.
 
 ## Decided by Claude (change if wrong)
@@ -47,6 +48,11 @@ Not checked yet, because no test can hear it:
 - The action key takes what the review cursor is on, else the only thing in its line; with several it asks with a menu. An earlier command is typed without running it, a commit runs `git show`.
 - It runs commands only at an empty prompt. Without the shell's marks it types them and leaves Return to the user. Names with control characters are never typed. The output of ssh is not looked up on this Mac.
 - After typing something for the user, the review layer goes off; after going to a folder it stays on.
+- Cmd+Return and Cmd+Shift+Return stay as action keys outside the layer; O is free again. Cmd+B, and B in the layer, show the shell's folder in Basil. M and Shift+M go to marked lines.
+- Voices: output has the main voice; typing and reviewing, prompts, and Mint's messages use it until they get their own. VoiceOver keeps its own voice and pitch.
+- Pitch of coloured lines (off by default): red 1.3, yellow 1.15, other colours 0.85.
+- Pronunciations match whole words unless told otherwise, and are not applied to letters while typing.
+- A .command or .tool script handed over by another app is run at the first prompt of a new window, as Terminal does. If macOS marked it as downloaded, Mint asks, with Do Not Run as the default. Any other file only opens its folder.
 - Triggers ask each time before they type. Notifications ask for permission when the first is due.
 - In a program without a followed part, what it changes by itself stays unread. In a followed part, lines that only scrolled are not read again.
 - Option types a symbol where the layout has an ASCII symbol there and no other way to type it with the same key (Hungarian: @, [, ], \\, |, #, and so on), else it is Alt.
@@ -61,5 +67,5 @@ Not checked yet, because no test can hear it:
 
 ## Open questions
 
-- The action key: which keys? O and Cmd+Return, with Shift for the menu, were free. Return and keypad Enter were offered, but would move Back to the Cursor and the start of a selection.
+- May Basil's Start menu run its terminal commands in Mint, when Mint is the chosen terminal? Mint can take the script; Basil still uses Terminal. It needs a small change in Basil.
 - Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

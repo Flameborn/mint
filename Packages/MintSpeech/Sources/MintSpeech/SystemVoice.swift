@@ -5,28 +5,32 @@ import MintCore
 @MainActor
 public final class SystemVoice: NSObject, Voice {
     public var onFinish: (() -> Void)?
-    public var settings: VoiceSettings {
-        didSet { if settings != oldValue { voice = Self.voice(for: settings) } }
-    }
+    /// For every role without settings of its own.
+    public var settings: VoiceSettings { didSet { if settings != oldValue { found = [:] } } }
+    public var roles: [SpeechRole: VoiceSettings] { didSet { if roles != oldValue { found = [:] } } }
     private let synthesizer = AVSpeechSynthesizer()
-    private var voice: AVSpeechSynthesisVoice?
+    /// Looking a voice up takes time, so each role does it once.
+    private var found: [SpeechRole: AVSpeechSynthesisVoice] = [:]
     /// Told apart by identity, so the late callback of a stopped text is not taken for the end of
     /// the one after it.
     private var current: AVSpeechUtterance?
 
-    public init(settings: VoiceSettings) {
+    public init(settings: VoiceSettings, roles: [SpeechRole: VoiceSettings] = [:]) {
         self.settings = settings
-        voice = Self.voice(for: settings)
+        self.roles = roles
         super.init()
         synthesizer.delegate = self
     }
 
-    public func say(_ text: String) {
-        let utterance = AVSpeechUtterance(string: text)
+    public func say(_ item: SpeechItem) {
+        let settings = roles[item.role] ?? self.settings
+        let voice = found[item.role] ?? Self.voice(for: settings)
+        found[item.role] = voice
+        let utterance = AVSpeechUtterance(string: item.text)
         utterance.voice = voice
         let range = AVSpeechUtteranceMinimumSpeechRate...AVSpeechUtteranceMaximumSpeechRate
         utterance.rate = Float(settings.rate).clamped(to: range)
-        utterance.pitchMultiplier = Float(settings.pitch)
+        utterance.pitchMultiplier = Float((settings.pitch * item.pitch).clamped(to: 0.5...2))
         utterance.volume = Float(settings.volume)
         current = utterance
         synthesizer.speak(utterance)

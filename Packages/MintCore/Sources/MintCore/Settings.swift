@@ -51,10 +51,24 @@ public struct VoiceSettings: Codable, Sendable, Equatable {
     }
 }
 
+/// What is being said. Each can have a voice of its own.
+public enum SpeechRole: String, Codable, Sendable, CaseIterable {
+    /// What programs print.
+    case output
+    /// Answers to keys: typing, moving and reviewing.
+    case keys
+    case prompt
+    /// Mint's own words: exit statuses, what a command of Mint did, triggers.
+    case message
+}
+
 public struct MintSettings: Codable, Sendable, Equatable {
     // Voice
     public var speechOutput: SpeechOutput = .mint
     public var voice = VoiceSettings()
+    /// Voices for single roles, by the role's name; the others use `voice`.
+    public var voices: [String: VoiceSettings] = [:]
+    public var pronunciations: [Pronunciation] = []
     // Reading
     public var speaksOutput = true
     public var keyEcho: KeyEcho = .characters
@@ -97,6 +111,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var longCommand = 10.0
     public var progress: ProgressReading = .tenPercent
     public var colorReading: ColorReading = .none
+    /// Which coloured lines are read in another pitch.
+    public var colorPitch: ColorReading = .none
     public var programRules: [ProgramRule] = []
     public var triggers: [Trigger] = []
     // Keys
@@ -113,6 +129,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
         var s = MintSettings()
         read(.speechOutput, \.speechOutput, &s)
         read(.voice, \.voice, &s)
+        read(.voices, \.voices, &s)
+        read(.pronunciations, \.pronunciations, &s)
         read(.speaksOutput, \.speaksOutput, &s)
         read(.keyEcho, \.keyEcho, &s)
         read(.symbols, \.symbols, &s)
@@ -140,6 +158,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.longCommand, \.longCommand, &s)
         read(.progress, \.progress, &s)
         read(.colorReading, \.colorReading, &s)
+        read(.colorPitch, \.colorPitch, &s)
         read(.programRules, \.programRules, &s)
         read(.triggers, \.triggers, &s)
         read(.keyBindings, \.keyBindings, &s)

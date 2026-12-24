@@ -71,6 +71,14 @@ The list in `TerminalSession` belongs to Mint until the first move; nothing is s
 
 `ActionFinder` says what a line of output names, starting from the folder its command ran in (`TerminalSession.LastCommand.folder`; `ReviewCursor.indexOfCommand` matches the screen with the history from the end). What can be done with it is the list `TargetActions`: the first that fits is the key's, all that fit are the menu. Text goes to the shell only through `TerminalSession.run` and `insertText`, which refuse control characters and a prompt that is not empty.
 
+### Handed over by other apps
+
+`AppDelegate.open` takes folders and scripts (`docs/other-apps.md`). A script runs through `TerminalSession.firstCommand`, typed at the first prompt mark, or after 3 s in shells without marks.
+
+### Speech roles
+
+Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, message), which picks the voice, and a pitch. `Speaker.say` defaults to `.message`: pass `.keys` for answers to keys. `Speaker.itemRecorder` records both in tests.
+
 ### VoiceOver
 
 - `TerminalView` is a text area that VoiceOver can explore, but posts no change notifications: Mint decides what is said, and VoiceOver would read over it.

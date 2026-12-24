@@ -73,7 +73,8 @@ The numeric keypad always reviews; Shift stands for the bigger step.
 | Slash, Star | previous, next command |
 | 0, Dot | colours and style, position |
 | Equals | read on from here |
-| Enter, Shift+Enter | back to the cursor, start selecting |
+| Enter, Shift+Enter | open or go to what is here, a menu of all actions |
+| Shift+0, Shift+5 | back to the cursor, start selecting |
 | Clear | review layer on or off |
 
 Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While it is on, these keys review; no other key does anything, so nothing gets into the shell by accident:
@@ -91,7 +92,10 @@ Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While
 | Comma, Dot | earlier, later match of the search |
 | E, Shift+E | previous, next error or warning |
 | P, N | previous, next command |
-| O, Shift+O | open or go to what is here, a menu of all actions |
+| Return, Shift+Return | open or go to what is here, a menu of all actions |
+| Backspace | back to the cursor |
+| M, Shift+M | previous, next line that a trigger marked |
+| B | show the shell's folder in Basil |
 | L, H | links, commands of this tab |
 | V, Shift+V, X | read, follow, silence this part of a split screen |
 | 1 to 9, Shift+1 to 9 | read a marked place (twice: read it when it changes), mark the line |
@@ -113,6 +117,7 @@ Anywhere:
 | Cmd+F, Cmd+Option+Left, Cmd+Option+Right | search, earlier, later match |
 | Cmd+Shift+Up, Cmd+Shift+Down | previous, next error or warning |
 | Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
+| Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
 | Cmd+Shift+H, Cmd+Shift+P | commands of this tab, everything Mint can do |
 | Cmd+Shift+E, Cmd+Shift+F, Cmd+Shift+I | tell me when it ends, when it prints a text, when it is quiet |
