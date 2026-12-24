@@ -102,6 +102,7 @@ Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While
 | A, W | colours and style, position |
 | S, Y, T, G, F | exit status, summary of the output, output of the command, suggestion, read on |
 | R, C | start selecting, copy |
+| D | code reading on or off: all symbols, and indentation when it changes |
 | Q, Space | reading of new output on or off, stop speaking |
 
 Anywhere:
@@ -117,6 +118,8 @@ Anywhere:
 | Cmd+F, Cmd+Option+Left, Cmd+Option+Right | search, earlier, later match |
 | Cmd+Shift+Up, Cmd+Shift+Down | previous, next error or warning |
 | Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
+| Cmd+K | connect to a server from .ssh/config, or another |
+| Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
 | Cmd+Shift+H, Cmd+Shift+P | commands of this tab, everything Mint can do |

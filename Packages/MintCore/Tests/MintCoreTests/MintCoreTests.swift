@@ -84,3 +84,51 @@ struct SettingsUpdateTests {
         #expect(try JSONDecoder().decode(MintSettings.self, from: JSONEncoder().encode(settings)) == settings)
     }
 }
+
+struct HostsAndThemesTests {
+    @Test func hostsOfTheConfiguration() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mint-ssh-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh/more"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try "Host inner\n  User root\n".write(to: home.appendingPathComponent(".ssh/more/a.conf"), atomically: true, encoding: .utf8)
+        try """
+        # Comment
+        Include more/*.conf
+        Host web www *.example !bad
+          HostName 10.0.0.1
+          User = admin
+          Port 2222
+        Host -oProxyCommand=evil
+        Host plain
+        Match host web
+          User nobody
+        Host *
+          User everyone
+        """.write(to: home.appendingPathComponent(".ssh/config"), atomically: true, encoding: .utf8)
+        #expect(SSHHosts.user(home: home).map(\.title) == ["inner, as root", "web, admin at 10.0.0.1, port 2222", "www, admin at 10.0.0.1, port 2222", "plain"])
+        #expect(SSHHosts.user(home: home.appendingPathComponent("none")).isEmpty)
+    }
+
+    @Test func serversNeverBecomeOptions() {
+        #expect(SSHHosts.arguments("me@web") == ["ssh", "me@web"])
+        #expect(SSHHosts.arguments(" me@web:22 ") == ["ssh", "-p", "22", "me@web"])
+        #expect(SSHHosts.arguments("fe80::1") == ["ssh", "fe80::1"])
+        for bad in ["-oProxyCommand=x", "", "a b", "a\nb", "web:x", ":22", "web:99999"] { #expect(SSHHosts.arguments(bad) == nil, "\(bad)") }
+    }
+
+    @Test func themes() throws {
+        func part(_ r: Double, _ g: Double, _ b: Double) -> [String: Any] { ["Red Component": r, "Green Component": g, "Blue Component": b] }
+        var file: [String: Any] = ["Foreground Color": part(1, 1, 1), "Background Color": part(0, 0, 0.2)]
+        for i in 0..<16 { file["Ansi \(i) Color"] = part(1, 0, 2) }
+        let data = try PropertyListSerialization.data(fromPropertyList: file, format: .xml, options: 0)
+        let theme = try #require(TerminalTheme(iTerm: data, name: "Mine"))
+        #expect(theme.text == 0xFFFFFF && theme.background == 0x000033 && theme.palette == Array(repeating: 0xFF00FF, count: 16) && theme.cursor == nil)
+        #expect(TerminalTheme(iTerm: Data("no".utf8), name: "x") == nil)
+        var settings = MintSettings()
+        settings.customThemes = [theme]
+        settings.themeDark = theme.id
+        settings.themeLight = "removed"
+        #expect(settings.theme(dark: true) == theme && settings.theme(dark: false) == .standardLight)
+        #expect(TerminalTheme.builtIn.allSatisfy { $0.palette.isEmpty || $0.palette.count == 16 })
+    }
+}

@@ -54,9 +54,9 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 
 ## Later
 
-- **Terminal**: split panes, profiles, colour themes, saved window arrangements, find and replace of keys sent, inline images (Kitty and iTerm2) with their descriptions, drawing with Metal if CoreText is ever too slow, ligatures
-- **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary): emoji and code reading modes; language detection; braille display output that follows the review cursor
-- **Servers**: shell integration over SSH, tmux control mode, an SSH host list shared with Basil
+- **Terminal** (built: colour themes with a minimum contrast; the windows of last time): split panes, profiles, find and replace of keys sent, inline images (Kitty and iTerm2) with their descriptions, drawing with Metal if CoreText is ever too slow, ligatures
+- **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary; emoji and code reading): language detection; braille display output that follows the review cursor
+- **Servers** (built: a list of the hosts in .ssh/config): shell integration over SSH, tmux control mode, connections shared with Basil
 - **Scripting**: Lua plugins like Basil's for triggers, commands and reading rules; AppleScript or Shortcuts
 - **Comfort**: update check inside the app, quick terminal on a global key, a first-launch guide
 

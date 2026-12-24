@@ -150,6 +150,7 @@ struct ProgramSettingsView: View {
             Field("Program") { TextField("", text: $rule.program, prompt: Text("vim")) }
             choice("Read new output", $rule.speaksOutput)
             choice("Follow the highlighted item", $rule.tracksHighlight)
+            choice("Code reading: all symbols and indentation", $rule.readsCode)
             Picker("Echo", selection: $rule.keyEcho) {
                 Text("As everywhere").tag(KeyEcho?.none)
                 Text("Nothing").tag(KeyEcho?.some(.none))

@@ -14,6 +14,9 @@ Not checked yet, because no test can hear it:
 - Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. htop, fzf, lazygit, tmux and Neovim are not installed here
 - Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
+- Connecting to a real server from the list (Cmd+K); tests check only the command
+
+To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Parent/Child mismatch" once; five runs after it passed. The cause is not known.
 
 ## Decisions of the owner
 
@@ -50,6 +53,12 @@ Not checked yet, because no test can hear it:
 - It runs commands only at an empty prompt. Without the shell's marks it types them and leaves Return to the user. Names with control characters are never typed. The output of ssh is not looked up on this Mac.
 - After typing something for the user, the review layer goes off; after going to a folder it stays on.
 - Cmd+Return and Cmd+Shift+Return stay as action keys outside the layer; O is free again. Cmd+B, and B in the layer, show the shell's folder in Basil. M and Shift+M go to marked lines.
+- Cmd+K for servers, as in Basil. Hosts come from .ssh/config only (Include is followed, Match and wildcards are left out); connecting runs ssh in a new tab. Names that ssh would take as options are refused.
+- Code reading: Cmd+Option+C, D in the layer. The key holds for its tab; a program's rule turns it on by itself.
+- Emoji are left to the voice by default, which knows them in its own language; names are English.
+- Text gets a contrast of at least 4.5 to 1 by default, by making it lighter or darker. Text in exactly the background's colour stays hidden; lines, blocks and Powerline signs keep their colours.
+- Themes: Mint, High Contrast and Solarized, each light and dark, chosen for the light and the dark appearance. The words for colours stay the same in every theme.
+- Mint starts with one new window unless the setting asks for those of last time. Only folders and places are kept, nothing is run again.
 - Voices: output has the main voice; typing and reviewing, prompts, and Mint's messages use it until they get their own. VoiceOver keeps its own voice and pitch.
 - Pitch of coloured lines (off by default): red 1.3, yellow 1.15, other colours 0.85.
 - Pronunciations match whole words unless told otherwise, and are not applied to letters while typing.

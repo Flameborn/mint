@@ -25,6 +25,7 @@ public final class SettingsWindowController: NSWindowController {
         add("Triggers", TriggerSettingsView(store: settings))
         add("Programs", ProgramSettingsView(store: settings))
         add("Editor", EditorSettingsView(store: settings))
+        add("Look", LookSettingsView(store: settings))
         add("Terminal", TerminalSettingsView(store: settings))
         add("Keys", KeySettings(model: KeysModel(registry: commands)).padding())
         let window = SettingsNSWindow(contentViewController: tabs)
@@ -214,6 +215,11 @@ struct ReadingSettingsView: View {
                     Text("All").tag(SymbolLevel.all)
                 }
                 Switch("Count repeated symbols", $store.value.countsRepeatedSymbols)
+                Picker("Read emoji", selection: $store.value.emoji) {
+                    Text("As the voice does").tag(EmojiReading.voice)
+                    Text("By name, repeated ones counted").tag(EmojiReading.names)
+                    Text("Not at all").tag(EmojiReading.none)
+                }
             }
         }
         .formStyle(.grouped)
@@ -237,8 +243,6 @@ struct TerminalSettingsView: View {
         _isCustomShell = State(initialValue: !shell.isEmpty && !ShellLaunch.registeredShells.contains(shell))
     }
 
-    private let fonts = (NSFontManager.shared.availableFontNames(with: .fixedPitchFontMask) ?? []).filter { !$0.hasPrefix(".") }
-
     var body: some View {
         Form {
             Section("Shell") {
@@ -255,6 +259,10 @@ struct TerminalSettingsView: View {
                     Field("Path of the shell") { TextField("", text: $store.value.shell, prompt: Text("/opt/homebrew/bin/fish")) }
                 }
                 Text(isCustomShell ? "The full path. New windows use it." : "New windows use it.").foregroundStyle(Color.primary.opacity(0.85))
+                Picker("When Mint starts, open", selection: $store.value.launchWindows) {
+                    Text("A new window").tag(LaunchWindows.new)
+                    Text("The windows and tabs of last time, in their folders").tag(LaunchWindows.last)
+                }
                 Picker("Option key", selection: $store.value.optionAsAlt) {
                     Text("Left is Alt, right types characters").tag(OptionAsAlt.left)
                     Text("Right is Alt, left types characters").tag(OptionAsAlt.right)
@@ -265,13 +273,6 @@ struct TerminalSettingsView: View {
                     TextField("", value: Binding(get: { store.value.scrollbackLines },
                                                  set: { store.value.scrollbackLines = $0.clamped(to: 0...10_000_000) }), format: .number)
                 }
-            }
-            Section("Text") {
-                Picker("Font", selection: $store.value.fontName) {
-                    if !fonts.contains(store.value.fontName) { Text(store.value.fontName).tag(store.value.fontName) }
-                    ForEach(fonts, id: \.self) { Text($0).tag($0) }
-                }
-                Level(title: "Size", value: $store.value.fontSize, range: 8...48, step: 1) { "\(Int($0)) points" }
             }
             Section("Security") {
                 Picker("Secure keyboard entry", selection: $store.value.secureKeyboardEntry) {
@@ -310,5 +311,60 @@ struct EditorSettingsView: View {
                 .foregroundStyle(Color.primary.opacity(0.85))
         }
         .formStyle(.grouped)
+    }
+}
+
+struct LookSettingsView: View {
+    @Bindable var store: SettingsStore
+    @State private var problem = ""
+    private let fonts = (NSFontManager.shared.availableFontNames(with: .fixedPitchFontMask) ?? []).filter { !$0.hasPrefix(".") }
+
+
+    var body: some View {
+        Form {
+            Section("Colours") {
+                picker("While macOS is light", $store.value.themeLight, or: .standardLight)
+                picker("While macOS is dark", $store.value.themeDark, or: .standardDark)
+                Picker("Contrast of text", selection: $store.value.minimumContrast) {
+                    Text("As programs choose").tag(1.0)
+                    Text("At least 3 to 1").tag(3.0)
+                    Text("At least 4.5 to 1").tag(4.5)
+                    Text("At least 7 to 1").tag(7.0)
+                    if ![1, 3, 4.5, 7].contains(store.value.minimumContrast) { Text("At least \(store.value.minimumContrast.formatted()) to 1").tag(store.value.minimumContrast) }
+                }
+                Button("Add Colours from an iTerm2 File...") { addColors() }
+                ForEach(store.value.customThemes) { theme in
+                    Button("Remove \(theme.name)") { store.value.customThemes.removeAll { $0.id == theme.id } }
+                }
+                if !problem.isEmpty { Text(problem) }
+            }
+            Section("Text") {
+                Picker("Font", selection: $store.value.fontName) {
+                    if !fonts.contains(store.value.fontName) { Text(store.value.fontName).tag(store.value.fontName) }
+                    ForEach(fonts, id: \.self) { Text($0).tag($0) }
+                }
+                Level(title: "Size", value: $store.value.fontSize, range: 8...48, step: 1) { "\(Int($0)) points" }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func picker(_ title: String, _ id: Binding<String>, or standard: TerminalTheme) -> some View {
+        // A theme that was removed leaves its place to Mint's own.
+        Picker(title, selection: Binding(get: { store.value.themes.contains { $0.id == id.wrappedValue } ? id.wrappedValue : standard.id }, set: { id.wrappedValue = $0 })) {
+            ForEach(store.value.themes) { Text($0.name).tag($0.id) }
+        }
+    }
+
+    private func addColors() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a colour file of iTerm2 (.itermcolors)"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url), let theme = TerminalTheme(iTerm: data, name: url.deletingPathExtension().lastPathComponent) else {
+            problem = "\(url.lastPathComponent) is not a colour file of iTerm2."
+            return
+        }
+        problem = ""
+        store.value.customThemes.append(theme)
     }
 }

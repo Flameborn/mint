@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         isReady = true
-        if toOpen.isEmpty { openWindow(folder: nil, asTabOf: nil) } else { open(toOpen) }
+        if toOpen.isEmpty { openFirstWindows() } else { open(toOpen) }
         toOpen = []
         NSApp.activate()
     }
@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openWindow(folder: folder, asTabOf: nil)
                 continue
             }
-            openWindow(folder: nil, asTabOf: nil, running: url.path(percentEncoded: false))
+            openWindow(folder: nil, asTabOf: nil)?.runAtStart(script: url.path(percentEncoded: false))
         }
     }
 
@@ -82,26 +82,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
+    // MARK: The windows of last time
+
+    /// Only folders are kept: nothing that ran is started again.
+    private struct SavedWindow: Codable {
+        var frame: String
+        var folders: [String?]
+        var selected: Int
+    }
+
+    private static let windowsKey = "windows"
+    private var defaults: UserDefaults { fixture?.defaults ?? .standard }
+
+    private func saveWindows() {
+        var seen: Set<ObjectIdentifier> = [], saved: [SavedWindow] = []
+        for controller in windows {
+            guard let window = controller.window, seen.insert(ObjectIdentifier(window)).inserted else { continue }
+            let tabs = window.tabGroup?.windows ?? [window]
+            tabs.forEach { seen.insert(ObjectIdentifier($0)) }
+            let controllers = tabs.compactMap { $0.windowController as? TerminalWindowController }
+            saved.append(SavedWindow(frame: window.frameDescriptor, folders: controllers.map(\.folder),
+                                     selected: tabs.firstIndex { $0 === window.tabGroup?.selectedWindow } ?? 0))
+        }
+        defaults.set(try? JSONEncoder().encode(saved), forKey: Self.windowsKey)
+    }
+
+    private func openFirstWindows() {
+        let saved = settings.value.launchWindows == .last
+            ? defaults.data(forKey: Self.windowsKey).flatMap { try? JSONDecoder().decode([SavedWindow].self, from: $0) } ?? [] : []
+        for item in saved {
+            var tabs: [NSWindow] = []
+            for folder in item.folders {
+                var isFolder: ObjCBool = false
+                let isThere = folder.map { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue } ?? false
+                guard let window = openWindow(folder: isThere ? folder : nil, asTabOf: tabs.last)?.window else { continue }
+                if tabs.isEmpty { window.setFrame(from: item.frame) }
+                tabs.append(window)
+            }
+            if tabs.indices.contains(item.selected) { tabs[item.selected].makeKeyAndOrderFront(nil) }
+        }
+        if windows.isEmpty { openWindow(folder: nil, asTabOf: nil) }
+    }
+
     private func applySettings() {
         speaker.apply(settings.value)
         for window in windows { window.applySettings() }
     }
 
-    private func openWindow(folder: String?, asTabOf parent: NSWindow?, running script: String? = nil) {
+    @discardableResult
+    private func openWindow(folder: String?, asTabOf parent: NSWindow?) -> TerminalWindowController? {
         let launch = fixture?.launch(folder: folder, version: version) ?? ShellLaunch(shell: settings.value.shell, folder: folder, version: version)
         do {
             let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
-            controller.openWindow = { [weak self] in self?.openWindow(folder: $0, asTabOf: $1) }
+            controller.openWindow = { [weak self] folder, parent, command in
+                let new = self?.openWindow(folder: folder, asTabOf: parent)
+                if let command { new?.runAtStart(command: command) }
+            }
             controller.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
-            if let script { controller.runAtStart(script) }
             windows.append(controller)
             if let parent, let window = controller.window { parent.addTabbedWindow(window, ordered: .above) }
             controller.showWindow(nil)
+            return controller
         } catch {
             let alert = NSAlert()
             alert.messageText = "The shell could not be started"
             alert.informativeText = "\(launch.executable): \(error.localizedDescription) Check the shell in Settings, Terminal."
             alert.runModal()
+            return nil
         }
     }
 
@@ -129,6 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        saveWindows()
         for window in windows { window.close() }
     }
 }

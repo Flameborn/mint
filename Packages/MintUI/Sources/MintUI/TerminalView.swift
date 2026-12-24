@@ -25,6 +25,11 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     private var fonts: Fonts
     private var optionAsAlt: OptionAsAlt
+    private var themes: (light: TerminalTheme, dark: TerminalTheme)
+    private var minimumContrast: Double
+    private struct ColorPair: Hashable { var text, background: TerminalEngine.RGB, isFaint: Bool }
+    /// Colours made readable; programs use few, and working one out is slow.
+    private var readable: [ColorPair: TerminalEngine.RGB] = [:]
     private var lines: [[TerminalEngine.FrameCell]] = []
     private var background = TerminalEngine.RGB(0, 0, 0)
     private var cursor: (row: Int, column: Int, shape: TerminalEngine.Frame.CursorShape)?
@@ -43,6 +48,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         self.session = session
         fonts = Fonts(name: settings.fontName, size: settings.fontSize)
         optionAsAlt = settings.optionAsAlt
+        themes = (settings.theme(dark: false), settings.theme(dark: true))
+        minimumContrast = settings.minimumContrast
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         setFrameSize(preferredSize(columns: 100, rows: 30))
         applyAppearance()
@@ -54,6 +61,13 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     func apply(_ settings: MintSettings) {
         optionAsAlt = settings.optionAsAlt
+        let newThemes = (light: settings.theme(dark: false), dark: settings.theme(dark: true))
+        if newThemes != themes || settings.minimumContrast != minimumContrast {
+            themes = newThemes
+            minimumContrast = settings.minimumContrast
+            readable = [:]
+            applyAppearance()
+        }
         let new = Fonts(name: settings.fontName, size: settings.fontSize)
         if new.name != fonts.name || new.size != fonts.size {
             fonts = new
@@ -98,7 +112,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     private func applyAppearance() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        session.engine.setColors(text: dark ? .init(230, 230, 230) : .init(20, 20, 20), background: dark ? .init(20, 20, 20) : .init(255, 255, 255), isDark: dark)
+        let theme = dark ? themes.dark : themes.light
+        session.engine.setColors(text: .init(theme.text), background: .init(theme.background), cursor: theme.cursor.map { .init($0) }, palette: theme.palette.map { .init($0) })
         redrawAll()
     }
 
@@ -118,16 +133,37 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         }
     }
 
+    private func madeReadable(_ cells: [TerminalEngine.FrameCell]) -> [TerminalEngine.FrameCell] {
+        guard minimumContrast > 1 else { return cells }
+        return cells.map { cell in
+            // Lines and blocks have to match the colours next to them.
+            guard let first = cell.text.unicodeScalars.first?.value, first != 0x20, !(0x2500...0x259F).contains(first), !(0xE000...0xF8FF).contains(first) else { return cell }
+            let pair = ColorPair(text: cell.color, background: cell.background ?? background, isFaint: cell.style.flags.contains(.faint))
+            var cell = cell
+            cell.style.flags.remove(.faint)
+            if let known = readable[pair] {
+                cell.color = known
+            } else {
+                // Pictures drawn with text use thousands.
+                if readable.count > 20_000 { readable = [:] }
+                let color = pair.isFaint ? pair.text.mixed(with: pair.background, 0.4) : pair.text
+                cell.color = color.readable(on: pair.background, minimum: minimumContrast)
+                readable[pair] = cell.color
+            }
+            return cell
+        }
+    }
+
     private func take(_ frame: TerminalEngine.Frame?) {
         guard let frame else { return }
         background = frame.background
         cursorColor = frame.cursorColor
         if frame.isFull || lines.count != frame.rowCount {
-            lines = (0..<frame.rowCount).map { frame.rows[$0] ?? [] }
+            lines = (0..<frame.rowCount).map { madeReadable(frame.rows[$0] ?? []) }
             needsDisplay = true
         } else {
             for (row, cells) in frame.rows where lines.indices.contains(row) {
-                lines[row] = cells
+                lines[row] = madeReadable(cells)
                 setNeedsDisplay(rect(row: row))
             }
         }

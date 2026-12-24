@@ -162,8 +162,29 @@ public final class TerminalEngine: @unchecked Sendable {
         fileprivate var c: GhosttyColorRgb { GhosttyColorRgb(r: red, g: green, b: blue) }
     }
 
-    public func setColors(text: RGB, background: RGB, isDark: Bool) {
+    /// `palette` has 16 colours, or none for the engine's own.
+    public func setColors(text: RGB, background: RGB, cursor: RGB? = nil, palette: [RGB] = []) {
         lock.withLock {
+            let isDark = background.luminance < text.luminance
+            if var cursor = cursor?.c {
+                _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &cursor)
+            } else {
+                _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, nil)
+            }
+            if palette.count == 16 {
+                let steps: [UInt8] = [0, 95, 135, 175, 215, 255]
+                var all: [GhosttyColorRgb] = palette.map(\.c)
+                for i in 0..<216 { all.append(GhosttyColorRgb(r: steps[i / 36], g: steps[i / 6 % 6], b: steps[i % 6])) }
+                for i in 0..<24 {
+                    let grey = UInt8(8 + i * 10)
+                    all.append(GhosttyColorRgb(r: grey, g: grey, b: grey))
+                }
+                all.withUnsafeBufferPointer {
+                    _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, $0.baseAddress)
+                }
+            } else {
+                _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, nil)
+            }
             var fg = text.c, bg = background.c
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &fg)
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &bg)

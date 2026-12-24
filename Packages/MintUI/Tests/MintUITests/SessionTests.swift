@@ -181,6 +181,27 @@ struct SessionTests {
         }
     }
 
+    @Test func codeReadingIsSwitchedWithItsKey() async throws {
+        try await LiveSession.run(MintSettings()) { live in
+            #expect(live.session.toggleCodeReading() == "Code reading on")
+            live.session.type("clear; printf 'x:\\n  y\\n  z;\\nend\\n'")
+            try await live.wait("the end") { live.said.contains("no indent, end") }
+            #expect(live.said.contains("x colon") && live.said.contains("indent 2, y") && live.said.contains("z semi"), "\(live.said)")
+            #expect(live.session.toggleCodeReading() == "Code reading off")
+        }
+    }
+
+    @Test func serversOpenInATab() async throws {
+        let live = try LiveSession(MintSettings())
+        defer { live.close() }
+        var opened: [String?] = []
+        live.window.openWindow = { _, _, command in opened.append(command) }
+        live.window.connect("me@web:2222")
+        live.window.connect("-oProxyCommand=evil")
+        #expect(opened == ["ssh -p 2222 me@web"])
+        #expect(live.said.last == "That is not a server's name")
+    }
+
     @Test func triggersMarkLines() async throws {
         var s = MintSettings(), t = Trigger()
         t.pattern = "error"
@@ -205,7 +226,7 @@ struct SessionTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         let live = try LiveSession(MintSettings())
         defer { live.close() }
-        live.window.runAtStart(script.path)
+        live.window.runAtStart(script: script.path)
         // The shell stays, and says how it went.
         try await live.wait("the status") { live.said.contains("ran") && live.said.contains("Exit status 3") }
         #expect(live.session.history.count == 1 && !live.session.hasEnded)

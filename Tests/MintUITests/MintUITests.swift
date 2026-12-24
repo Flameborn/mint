@@ -218,7 +218,7 @@ final class MintUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         let window = app.windows["settings"]
         XCTAssertTrue(window.steppers["Rate"].waitForExistence(timeout: 5), app.debugDescription)
-        for tab in ["Voice", "Reading", "Words", "Sounds", "Triggers", "Programs", "Editor", "Terminal", "Keys"] {
+        for tab in ["Voice", "Reading", "Words", "Sounds", "Triggers", "Programs", "Editor", "Look", "Terminal", "Keys"] {
             let button = app.radioButtons[tab].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 5), tab)
             button.click()

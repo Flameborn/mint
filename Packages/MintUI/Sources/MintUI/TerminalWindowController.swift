@@ -16,13 +16,15 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     private let settings: SettingsStore
     private var lastCommand: (id: CommandID, time: TimeInterval)?
     /// Opens another window; set by the app.
-    public var openWindow: ((_ folder: String?, _ asTabOf: NSWindow?) -> Void)?
+    public var openWindow: ((_ folder: String?, _ asTabOf: NSWindow?, _ command: String?) -> Void)?
+    private let home: URL
     public var showSettings: (() -> Void)?
     public var onClose: ((TerminalWindowController) -> Void)?
 
     public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String) throws {
         self.settings = settings
         self.commands = commands
+        home = launch.environment["HOME"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
         session = TerminalSession(settings: settings.value, speaker: speaker, sounds: sounds, columns: 80, rows: 24, version: version, shell: launch.executable)
         terminal = TerminalView(session: session, settings: settings.value)
         let window = NSWindow(contentRect: terminal.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -114,11 +116,43 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     }
 
     /// Opened to run a script that another app handed over: typed at the first prompt, like Terminal does.
-    public func runAtStart(_ script: String) { session.firstCommand = ShellQuoting.escape(script) }
+    public func runAtStart(script: String) { session.firstCommand = ShellQuoting.escape(script) }
+
+    public func runAtStart(command: String) { session.firstCommand = command }
+
+    /// Where the shell is, to open a window there the next time.
+    public var folder: String? { session.localFolder }
 
     func showFolderInBasil() {
         guard let folder = session.localFolder else { return session.speaker.say("The shell's folder is not known") }
         Basil.show(folder) { [weak self] in self?.session.speaker.say($0) }
+    }
+
+    // MARK: Servers
+
+    func showServers() {
+        let hosts = SSHHosts.user(home: home)
+        guard !hosts.isEmpty else { return askServer() }
+        ListPanel.show("Servers", hosts.map(\.title), over: window, actions: [
+            .init(title: "Connect") { [weak self] in self?.connect(hosts[$0].name) },
+            .init(title: "Connect Here") { [weak self] in self?.connect(hosts[$0].name, here: true) },
+            .init(title: "Another Server...") { [weak self] _ in self?.askServer() },
+        ])
+    }
+
+    private func askServer() {
+        TextPrompt.ask("Connect to which server?", "A name, user@name or user@name:port. The hosts in .ssh/config are listed here when there are any.",
+                       button: "Connect", over: window) { [weak self] text in
+            guard let text, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            self?.connect(text)
+        }
+    }
+
+    /// Runs ssh in a new tab, or at this prompt.
+    func connect(_ server: String, here: Bool = false) {
+        guard let arguments = SSHHosts.arguments(server) else { return session.speaker.say("That is not a server's name") }
+        let command = arguments.map(ShellQuoting.escape).joined(separator: " ")
+        if here { if let problem = session.run(command) { session.speaker.say(problem) } } else { openWindow?(nil, window, command) }
     }
 
     // MARK: Lists
@@ -134,7 +168,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     }
 
     func showHistory() {
-        let history = Array(session.history.reversed()), text = SpokenText(settings.value)
+        let history = Array(session.history.reversed()), text = session.spokenText
         guard !history.isEmpty else { return session.speaker.say("No command has finished yet") }
         ListPanel.show("Commands of This Tab", history.map {
             "\($0.command), \($0.status.map { "exit status \($0)" } ?? "no exit status"), \(TerminalSession.duration($0.seconds))"

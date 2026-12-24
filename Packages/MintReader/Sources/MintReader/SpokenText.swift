@@ -6,10 +6,12 @@ public struct SpokenText: Sendable {
     public var symbols: SymbolLevel
     public var countsRepeated: Bool
     public var saysCapitals: Bool
+    public var emoji: EmojiReading
     private let pronunciations: [Pronunciation]
 
     public init(_ settings: MintSettings = MintSettings()) {
-        symbols = settings.symbols
+        symbols = settings.readsCode ? .all : settings.symbols
+        emoji = settings.emoji
         countsRepeated = settings.countsRepeatedSymbols
         saysCapitals = settings.saysCapitals
         pronunciations = settings.pronunciations.filter { !$0.text.isEmpty }
@@ -31,6 +33,8 @@ public struct SpokenText: Sendable {
             defer { index = end }
             if character.isWhitespace {
                 if !result.isEmpty, result.last != " " { result += " " }
+            } else if emoji != .voice, Self.isEmoji(character) {
+                if emoji == .names { add((count > 1 ? "\(count) " : "") + Self.unicodeName(character)) } else if !result.isEmpty, result.last != " " { result += " " }
             } else if Self.isDecoration(character) {
                 if !result.isEmpty, result.last != " " { result += " " }
             } else if let name = Self.names[character] {
@@ -84,7 +88,8 @@ public struct SpokenText: Sendable {
         // A symbol the user named; letters keep their names, or "a" could not be spelled.
         if !character.isLetter, !character.isNumber, let own = pronunciations.first(where: { $0.text == String(character) }), !own.spoken.isEmpty { return own.spoken }
         if let name = Self.names[character] { return name }
-        if Self.isDecoration(character) { return character.unicodeScalars.first?.properties.name?.lowercased() ?? "symbol" }
+        if Self.isDecoration(character) { return Self.unicodeName(character) }
+        if emoji != .voice, Self.isEmoji(character) { return Self.unicodeName(character) }
         if saysCapitals, character.isUppercase { return "cap \(character)" }
         return text
     }
@@ -98,11 +103,22 @@ public struct SpokenText: Sendable {
     /// Letter by letter.
     public func spelled(_ text: String) -> String { text.map { character(String($0)) }.joined(separator: ", ") }
 
+    static func isEmoji(_ character: Character) -> Bool {
+        guard let first = character.unicodeScalars.first?.properties else { return false }
+        return first.isEmojiPresentation || (first.isEmoji && character.unicodeScalars.contains("\u{FE0F}"))
+    }
+
+    private static func unicodeName(_ character: Character) -> String {
+        character.unicodeScalars.first?.properties.name?.lowercased() ?? "symbol"
+    }
+
     /// Lines, blocks and icons programs draw with: they are read as a pause.
     static func isDecoration(_ character: Character) -> Bool {
         guard let scalar = character.unicodeScalars.first else { return true }
         switch scalar.value {
         case 0x00...0x1F, 0x7F...0x9F: return true
+        case 0x2022: return true // bullets of lists
+        case 0x2722...0x274B where scalar.value != 0x2728: return true // stars and asterisks, used for spinners
         case 0x2400...0x2426: return true // control pictures
         case 0x2500...0x259F: return true // box drawing and blocks
         case 0x2800...0x28FF: return true // Braille patterns, used for spinners and graphs
@@ -121,6 +137,9 @@ public struct SpokenText: Sendable {
         "/": "slash", ":": "colon", ";": "semi", "<": "less", "=": "equals", ">": "greater", "?": "question", "@": "at",
         "[": "left bracket", "\\": "backslash", "]": "right bracket", "^": "caret", "_": "line", "`": "grave",
         "{": "left brace", "|": "bar", "}": "right brace", "~": "tilde",
+        // Test runners, build tools and prompts print these; many voices are silent on them.
+        "\u{2713}": "check mark", "\u{2714}": "check mark", "\u{2715}": "cross", "\u{2716}": "cross", "\u{2717}": "cross", "\u{2718}": "cross",
+        "\u{2190}": "left arrow", "\u{2191}": "up arrow", "\u{2192}": "right arrow", "\u{2193}": "down arrow", "\u{276F}": "greater",
     ]
 
     private static let alphabet: [Character: String] = [
@@ -178,4 +197,18 @@ public enum StyleNames {
         }
         return parts.isEmpty ? "plain text" : parts.joined(separator: ", ")
     }
+}
+
+/// Tells how far lines are indented, when it changes.
+public struct Indentation: Sendable {
+    private var last = 0
+    public init() {}
+
+    /// "indent 4", "no indent", or empty.
+    public mutating func change(to spaces: Int) -> String {
+        defer { last = spaces }
+        return spaces == last ? "" : spaces == 0 ? "no indent" : "indent \(spaces)"
+    }
+
+    public static func of(_ text: String) -> Int { text.prefix { $0 == " " }.count }
 }

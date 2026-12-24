@@ -46,4 +46,48 @@ struct PronunciationTests {
         #expect(r.moveMark(-1) == "No earlier mark")
         #expect(r.moveMark(1) == "line 3")
     }
+
+    @Test func emojiAndSignsOfTools() {
+        var settings = MintSettings()
+        #expect(SpokenText(settings).line("\u{2713} passes") == "check mark passes")
+        #expect(SpokenText(settings).line("a \u{2192} b") == "a right arrow b")
+        #expect(SpokenText(settings).line("\u{273B} Thinking") == "Thinking")
+        #expect(SpokenText(settings).line("\u{1F680} go") == "\u{1F680} go")
+        settings.emoji = .names
+        #expect(SpokenText(settings).line("\u{1F680}\u{1F680}\u{1F680} go") == "3 rocket go")
+        settings.emoji = .none
+        #expect(SpokenText(settings).line("\u{1F680} go") == "go")
+        // Asked for by itself it always has a name.
+        #expect(SpokenText(settings).character("\u{1F680}") == "rocket")
+    }
+
+    @MainActor @Test func codeReadingTellsIndentationWhenItChanges() {
+        let e = TerminalEngine(columns: 40, rows: 6, scrollbackLines: 100, version: "t")
+        e.process("if x:\r\n    a.b()\r\n    c\r\n\r\nend")
+        var settings = MintSettings()
+        let r = ReviewCursor(engine: e, settings: settings)
+        _ = r.moveToTop()
+        #expect(r.moveLine(1) == "a.b()")
+        settings.readsCode = true
+        r.settings = settings
+        #expect(r.moveToTop() == "if x colon")
+        #expect(r.moveLine(1) == "indent 4, a dot b left paren right paren")
+        #expect(r.moveLine(1) == "c")
+        #expect(r.moveLine(1) == "blank")
+        #expect(r.moveLine(1) == "no indent, end")
+    }
+
+    @MainActor @Test func firstLineAfterClearingTheScreenIsWhole() {
+        let e = TerminalEngine(columns: 40, rows: 8, scrollbackLines: 100, version: "t")
+        let r = ScreenReader(engine: e)
+        e.process("$ clear; ./run")
+        _ = r.update(at: 0)
+        e.process("\r\n\u{1B}[H\u{1B}[2Jfirst line of output\r\nsecond\r\n")
+        #expect(r.update(at: 5).map(\.text) == ["first line of output", "second"])
+        // A line that goes on is still read from where it was left.
+        e.process("one, ")
+        _ = r.update(at: 10)
+        e.process("two\r\n")
+        #expect(r.update(at: 15).map(\.text) == ["two"])
+    }
 }

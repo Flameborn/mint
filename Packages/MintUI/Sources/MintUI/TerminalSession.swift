@@ -37,6 +37,19 @@ final class TerminalSession {
     private(set) var hasEnded = false
     /// Reading of new output is paused (a key toggles it); answers to keys go on.
     var isQuiet = false
+    /// Code reading switched by its key; nil as the settings and the program's rule say.
+    private var codeReading: Bool?
+    private var indentation = Indentation()
+
+    func toggleCodeReading() -> String {
+        codeReading = !settings.readsCode
+        applyEffective()
+        return settings.readsCode ? "Code reading on" : "Code reading off"
+    }
+
+    /// Lines as they are read now.
+    var spokenText: SpokenText { SpokenText(settings) }
+
     /// The user looks at this session: only then it speaks.
     var isActive = false { didSet { updateSecureEntry() } }
     /// The review layer is on: typing then leaves the review cursor and the view where they are.
@@ -117,6 +130,7 @@ final class TerminalSession {
 
     private func applyEffective() {
         settings = allSettings.effective(for: program)
+        if let codeReading { settings.readsCode = codeReading }
         review.settings = settings
         var forReader = settings
         // Triggers and watches need the output also when it is not read.
@@ -255,7 +269,7 @@ final class TerminalSession {
         let text = SpokenText(settings)
         if let first = spoken.first, first.kind == .reply {
             // Already in words: characters have been named, and lines are read as they are.
-            speaker.say(spoken.map { SpeechItem($0.text.count > 1 ? text.line($0.text) : $0.text, Self.role($0.kind)) }.filter { !$0.text.isEmpty }, interrupting: true)
+            speaker.say(spoken.map { SpeechItem(indented($0, $0.text.count > 1 ? text.line($0.text) : $0.text), Self.role($0.kind)) }.filter { !$0.text.isEmpty }, interrupting: true)
         } else if !isQuiet {
             var items = spoken.compactMap { line -> SpeechItem? in
                 if line.kind == .progress, let percent = Percentage.find(line.text) {
@@ -263,12 +277,19 @@ final class TerminalSession {
                     return nil
                 }
                 let words = text.line(line.text)
-                return words.isEmpty ? nil : SpeechItem(colorName(line).map { "\($0): \(words)" } ?? words, Self.role(line.kind), pitch: pitch(line))
+                return words.isEmpty ? nil : SpeechItem(indented(line, colorName(line).map { "\($0): \(words)" } ?? words), Self.role(line.kind), pitch: pitch(line))
             }
             if items.count > 401 { items = [SpeechItem("\(items.count - 400) lines skipped", .message)] + items.suffix(400) }
             if !items.isEmpty { speaker.say(items, interrupting: false) }
         }
         for place in changedPlaces { speaker.say(place, .output, interrupting: false) }
+    }
+
+    private func indented(_ line: Spoken, _ words: String) -> String {
+        // Single characters are typed or moved over, not lines.
+        guard settings.readsCode, line.kind == .output || (line.kind == .reply && line.text.count > 1), !words.isEmpty else { return words }
+        let change = indentation.change(to: line.indent)
+        return change.isEmpty ? words : change + ", " + words
     }
 
     private static func role(_ kind: Spoken.Kind) -> SpeechRole {

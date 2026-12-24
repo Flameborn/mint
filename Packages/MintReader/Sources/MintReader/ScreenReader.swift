@@ -22,9 +22,12 @@ public struct Spoken: Equatable, Sendable {
     public var color: ScreenColor?
     /// Where a line that was printed starts, unless a full-screen program drew it.
     public var row: Int?
+    /// Spaces before the text on the screen.
+    public var indent = 0
 
-    public init(_ text: String, _ kind: Kind, color: ScreenColor? = nil, row: Int? = nil) {
+    public init(_ text: String, _ kind: Kind, color: ScreenColor? = nil, row: Int? = nil, indent: Int = 0) {
         self.row = row
+        self.indent = indent
         self.text = text
         self.kind = kind
         self.color = color
@@ -118,7 +121,8 @@ public final class ScreenReader {
         guard now != screen || nowFirst != firstRow else { return [] }
 
         let before = screen, beforeLine = line, beforeFirst = firstRow
-        let mark = readMark.flatMap(engine.position)
+        var mark = readMark.flatMap(engine.position)
+        if let old = mark, isRewritten(before, upTo: old) { mark = ScreenPosition(row: old.row, column: 0) }
         defer {
             screen = now
             firstRow = nowFirst
@@ -153,6 +157,14 @@ public final class ScreenReader {
         // The first thing said answers the key; what follows arrives on its own.
         if !result.isEmpty { key = nil }
         return result
+    }
+
+    /// Whether a program cleared the screen and printed something else where the text read last stood.
+    /// Prompts are left out: shells redraw them, often in a shorter form.
+    private func isRewritten(_ before: ScreenSnapshot, upTo mark: ScreenPosition) -> Bool {
+        guard mark.column > 0, let old = before.rows[safe: before.cursorRow]?.cells, let new = engine.rows(mark.row..<mark.row + 1).first?.cells else { return false }
+        func text(_ cell: ScreenCell?) -> String { cell.map { $0.text.isEmpty ? " " : $0.text } ?? " " }
+        return (0..<mark.column).contains { new[safe: $0]?.content == .output && text(old[safe: $0]) != text(new[safe: $0]) }
     }
 
     private func readMain(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ beforeLine: InputLine, _ nowLine: InputLine,
@@ -229,7 +241,7 @@ public final class ScreenReader {
             if !row.wraps || index == end.row {
                 for (text, kind) in [(output, Spoken.Kind.output), (prompt, .prompt)] {
                     let trimmed = text.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind, color: kind == .output ? color : nil, row: lineStart)) }
+                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind, color: kind == .output ? color : nil, row: lineStart, indent: Indentation.of(text))) }
                 }
                 output = ""
                 prompt = ""
@@ -252,7 +264,8 @@ public final class ScreenReader {
         rows.map { row in
             let text = row.text().trimmingCharacters(in: .whitespaces)
             return Spoken(text, Percentage.find(text) == nil ? .output : .progress,
-                          color: row.cells.first { $0.style.text != .standard && !$0.text.isEmpty && $0.text != " " }?.style.text)
+                          color: row.cells.first { $0.style.text != .standard && !$0.text.isEmpty && $0.text != " " }?.style.text,
+                          indent: Indentation.of(row.text()))
         }.filter { !$0.text.isEmpty }
     }
 
@@ -274,7 +287,7 @@ public final class ScreenReader {
         let changed = now.rows.indices.filter { !now.rows[$0].isBlank && now.rows[$0].trimmedText != before.rows[safe: $0]?.trimmedText }
         if !new.isMarked, changed.count > now.rows.count / 2, key != .up, key != .down { return lines(changed.map { now.rows[$0] }) }
         let text = new.text.trimmingCharacters(in: .whitespaces)
-        return [Spoken(text.isEmpty ? "blank" : text, .reply)]
+        return [Spoken(text.isEmpty ? "blank" : text, .reply, indent: Indentation.of(new.text))]
     }
 
     /// What typing or moving did to the line; nil when neither the text nor the cursor changed.

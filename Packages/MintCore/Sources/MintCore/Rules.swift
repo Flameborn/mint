@@ -53,6 +53,7 @@ public struct ProgramRule: Codable, Sendable, Equatable, Identifiable {
     public var keyEcho: KeyEcho?
     public var symbols: SymbolLevel?
     public var tracksHighlight: Bool?
+    public var readsCode: Bool?
     public init() {}
 }
 
@@ -146,6 +147,7 @@ extension MintSettings {
             if let v = rule.keyEcho { s.keyEcho = v }
             if let v = rule.symbols { s.symbols = v }
             if let v = rule.tracksHighlight { s.tracksHighlight = v }
+            if let v = rule.readsCode { s.readsCode = v }
         }
         return s
     }

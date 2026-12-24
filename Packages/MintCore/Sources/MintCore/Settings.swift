@@ -62,6 +62,20 @@ public enum SpeechRole: String, Codable, Sendable, CaseIterable {
     case message
 }
 
+/// How emoji in lines are read.
+public enum EmojiReading: String, Codable, Sendable, CaseIterable {
+    /// As the voice does it, in its language.
+    case voice
+    /// By their Unicode names, in English.
+    case names
+    case none
+}
+
+/// What opens when Mint starts.
+public enum LaunchWindows: String, Codable, Sendable, CaseIterable {
+    case new, last
+}
+
 public struct MintSettings: Codable, Sendable, Equatable {
     // Voice
     public var speechOutput: SpeechOutput = .mint
@@ -75,6 +89,9 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var symbols: SymbolLevel = .some
     /// "=====" is read "5 equals".
     public var countsRepeatedSymbols = true
+    public var emoji: EmojiReading = .voice
+    /// All symbols, and how far lines are indented when that changes. A key or a program's rule turns it on.
+    public var readsCode = false
     public var saysCapitals = true
     /// Follows the highlighted item of menus and lists by its colours.
     public var tracksHighlight = true
@@ -96,6 +113,12 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var fontName = "Menlo"
     public var fontSize = 14.0
     public var scrollbackLines = 50_000
+    public var themeLight = TerminalTheme.standardLight.id
+    public var themeDark = TerminalTheme.standardDark.id
+    public var customThemes: [TerminalTheme] = []
+    /// Text that has less contrast to what is behind it is drawn lighter or darker; 1 leaves all as it is.
+    public var minimumContrast = 4.5
+    public var launchWindows: LaunchWindows = .new
     public var optionAsAlt: OptionAsAlt = .left
     public var programsMaySetClipboard = true
     public var warnsOnUnsafePaste = true
@@ -135,6 +158,12 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.keyEcho, \.keyEcho, &s)
         read(.symbols, \.symbols, &s)
         read(.countsRepeatedSymbols, \.countsRepeatedSymbols, &s)
+        read(.emoji, \.emoji, &s)
+        read(.themeLight, \.themeLight, &s)
+        read(.themeDark, \.themeDark, &s)
+        read(.customThemes, \.customThemes, &s)
+        read(.minimumContrast, \.minimumContrast, &s)
+        read(.launchWindows, \.launchWindows, &s)
         read(.saysCapitals, \.saysCapitals, &s)
         read(.tracksHighlight, \.tracksHighlight, &s)
         read(.speaksSuggestions, \.speaksSuggestions, &s)
@@ -166,6 +195,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         s.completionDelay = s.completionDelay.clamped(to: 0...3)
         s.cursorDelay = s.cursorDelay.clamped(to: 0.005...0.5)
         s.fontSize = s.fontSize.clamped(to: 6...96)
+        s.minimumContrast = s.minimumContrast.clamped(to: 1...21)
         s.scrollbackLines = s.scrollbackLines.clamped(to: 0...10_000_000)
         self = s
     }

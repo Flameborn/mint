@@ -82,7 +82,7 @@ enum TargetActions {
         TargetAction(id: "folder.tab") { target, _ in
             if case .folder = target { "Open in a New Tab" } else { nil }
         } run: { target, window in
-            window.openWindow?(text(target), window.window)
+            window.openWindow?(text(target), window.window, nil)
             return ""
         },
         TargetAction(id: "file.go") { target, _ in

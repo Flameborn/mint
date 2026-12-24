@@ -21,8 +21,9 @@ public enum BuiltinCommands {
         func key(_ character: String, _ modifiers: KeyChord.Modifiers = []) -> KeyChord { KeyChord(.character(character), modifiers) }
 
         // Shell
-        add("window.new", "New Window", "Shell", [key("n", .command)]) { $0.openWindow?($0.session.localFolder, nil) }
-        add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.openWindow?($0.session.localFolder, $0.window) }
+        add("window.new", "New Window", "Shell", [key("n", .command)]) { $0.openWindow?($0.session.localFolder, nil, nil) }
+        add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.openWindow?($0.session.localFolder, $0.window, nil) }
+        add("servers.show", "Connect to Server...", "Shell", [key("k", .command)]) { $0.showServers() }
         add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }
         add("history.show", "Commands of This Tab...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }
         add("folder.basil", "Show Folder in Basil", "Shell", [key("b", .command)], review: [key("b")]) { $0.showFolderInBasil() }
@@ -127,7 +128,7 @@ public enum BuiltinCommands {
         add("speech.stop", "Stop Speaking", "Speech", [key(".", .command)], review: [KeyChord(.space)]) { $0.session.speaker.stop() }
         add("speech.readOn", "Read On from Here", "Speech", [pad("=")], review: [key("f")]) { $0.session.speaker.say(lines: $0.session.review.linesToEnd(), interrupting: true) }
         add("speech.output", "Read Command Output", "Speech", [key("o", [.command, .shift])], review: [key("t")]) {
-            let text = SpokenText($0.settingsValue)
+            let text = $0.session.spokenText
             let lines = $0.session.review.outputOfCommand().map(text.line).filter { !$0.isEmpty }
             $0.session.speaker.say(lines: lines.isEmpty ? ["No output"] : lines, interrupting: true)
         }
@@ -138,6 +139,7 @@ public enum BuiltinCommands {
             $0.session.isQuiet.toggle()
             $0.session.speaker.say($0.session.isQuiet ? "New output is not read" : "New output is read")
         }
+        add("speech.code", "Code Reading: All Symbols and Indentation", "Speech", [key("c", [.command, .option])], review: [key("d")]) { $0.session.speaker.say($0.session.toggleCodeReading()) }
         add("speech.faster", "Faster", "Speech", [KeyChord(.up, [.command, .option])]) { changeRate($0, 0.02) }
         add("speech.slower", "Slower", "Speech", [KeyChord(.down, [.command, .option])]) { changeRate($0, -0.02) }
         add("speech.switchVoice", "Switch Between Mint's Voice and VoiceOver", "Speech", [key("v", [.command, .option])]) {

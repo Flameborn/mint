@@ -11,6 +11,7 @@ public final class ReviewCursor {
     /// Where a selection was started.
     private var anchor: TextMark?
     public var settings: MintSettings
+    private var indentation = Indentation()
 
     public init(engine: TerminalEngine, settings: MintSettings = MintSettings()) {
         self.engine = engine
@@ -42,8 +43,10 @@ public final class ReviewCursor {
     // MARK: Reading. Each returns what to say.
 
     private func say(_ row: ScreenRow) -> String {
-        let text = SpokenText(settings).line(row.trimmedText)
-        return text.isEmpty ? "blank" : text
+        let raw = row.trimmedText, text = SpokenText(settings).line(raw)
+        guard !text.isEmpty else { return "blank" }
+        let change = settings.readsCode ? indentation.change(to: Indentation.of(raw)) : ""
+        return change.isEmpty ? text : change + ", " + text
     }
 
     public func line() -> String { say(row(position.row)) }
@@ -83,7 +86,7 @@ public final class ReviewCursor {
 
     /// Everything from here to the end, for reading on.
     public func linesToEnd() -> [String] {
-        engine.rows(position.row..<lastRow + 1).map { SpokenText(settings).line($0.trimmedText) }.filter { !$0.isEmpty }
+        engine.rows(position.row..<lastRow + 1).filter { !$0.isBlank }.map(say).filter { $0 != "blank" }
     }
 
     // MARK: Words
