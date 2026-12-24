@@ -1,0 +1,110 @@
+import Foundation
+import MintCore
+
+/// Finds the item a menu, list or completion pager moved its highlight to, by comparing colours
+/// before and after a key. This is what makes programs readable that move a coloured bar and
+/// leave the cursor where it is.
+public enum HighlightTracker {
+    struct Run: Equatable {
+        var row: Int
+        var columns: Range<Int>
+        var text: String
+    }
+
+    public static func movedTo(before: ScreenSnapshot, after: ScreenSnapshot) -> String? {
+        guard before.rows.count == after.rows.count else { return nil }
+        return byBackground(before, after) ?? byTextStyle(before, after)
+    }
+
+    // MARK: Inverse or coloured background
+
+    static func runs(_ screen: ScreenSnapshot) -> [Run] {
+        var result: [Run] = []
+        for (index, row) in screen.rows.enumerated() {
+            var start: Int?
+            for column in 0...row.cells.count {
+                let on = column < row.cells.count && row.cells[column].style.isHighlighted
+                if on, start == nil { start = column }
+                if !on, let from = start {
+                    let text = row.text(from: from, to: column).trimmingCharacters(in: .whitespaces)
+                    if !text.isEmpty { result.append(Run(row: index, columns: from..<column, text: text)) }
+                    start = nil
+                }
+            }
+        }
+        return result
+    }
+
+    private static func byBackground(_ before: ScreenSnapshot, _ after: ScreenSnapshot) -> String? {
+        let old = runs(before)
+        let new = runs(after).filter { !old.contains($0) }
+        guard !new.isEmpty else { return nil }
+        // Best: the text was there already and only now got its highlight.
+        let lit = new.filter { run in
+            let was = before.rows[run.row]
+            let wasLit = run.columns.contains { $0 < was.cells.count && was.cells[$0].style.isHighlighted }
+            return !wasLit && was.text(from: run.columns.lowerBound, to: run.columns.upperBound).trimmingCharacters(in: .whitespaces) == run.text
+        }
+        if !lit.isEmpty { return joined(lit) }
+        // The list scrolled under a highlight that stayed in place, or appeared with one. Bars over
+        // the whole width at the bottom or top are status lines.
+        let items = new.filter { run in
+            let isBar = run.columns.count >= after.rows[run.row].cells.count - 1
+            return !(isBar && (run.row == after.rows.count - 1 || run.row == 0))
+        }
+        return items.count == 1 ? items[0].text : nil
+    }
+
+    /// An item over several rows is read whole; of separate ones, the first.
+    private static func joined(_ runs: [Run]) -> String {
+        var text = runs[0].text, last = runs[0]
+        for run in runs.dropFirst() {
+            guard run.row == last.row || (run.row == last.row + 1 && run.columns.lowerBound == runs[0].columns.lowerBound) else { break }
+            text += " " + run.text
+            last = run
+        }
+        return text
+    }
+
+    // MARK: Only the text's colour or weight
+
+    private static let pointers: Set<Character> = [">", "*", "-", "+", "\u{203A}", "\u{276F}", "\u{25B8}", "\u{25BA}", "\u{25B6}", "\u{25CF}",
+                                                   "\u{25CB}", "\u{25C9}", "\u{25C6}", "\u{2022}", "\u{2192}", "\u{279C}", "\u{25C7}", "\u{2502}"]
+
+    private struct Look {
+        var text: String
+        var style: ScreenStyle
+        var hasPointer: Bool
+    }
+
+    private static func look(_ row: ScreenRow) -> Look? {
+        var hasPointer = false
+        for (index, cell) in row.cells.enumerated() {
+            guard let character = cell.text.first, character != " " else { continue }
+            if pointers.contains(character) {
+                if character != "\u{2502}" { hasPointer = true }
+                continue
+            }
+            let text = row.text(from: index).trimmingCharacters(in: .whitespaces)
+            return Look(text: text, style: cell.style, hasPointer: hasPointer)
+        }
+        return nil
+    }
+
+    private static func byTextStyle(_ before: ScreenSnapshot, _ after: ScreenSnapshot) -> String? {
+        let old = before.rows.map(look), new = after.rows.map(look)
+        /// Rows whose text stayed and whose look changed: one lost the highlight, one got it.
+        let changed = new.indices.filter { i in
+            guard let a = old[i], let b = new[i], a.text == b.text else { return false }
+            return a.style != b.style || a.hasPointer != b.hasPointer
+        }
+        guard changed.count == 2, let x = new[changed[0]], let y = new[changed[1]] else { return nil }
+        guard let oldX = old[changed[0]], let oldY = old[changed[1]], x.style == oldY.style, y.style == oldX.style else { return nil }
+        if x.hasPointer != y.hasPointer { return x.hasPointer ? x.text : y.text }
+        // The look fewer lines have is the highlight.
+        let xs = new.count { $0?.style == x.style }, ys = new.count { $0?.style == y.style }
+        if xs != ys { return xs < ys ? x.text : y.text }
+        if x.style.flags.contains(.bold) != y.style.flags.contains(.bold) { return x.style.flags.contains(.bold) ? x.text : y.text }
+        return nil
+    }
+}

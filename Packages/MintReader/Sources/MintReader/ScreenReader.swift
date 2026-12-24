@@ -1,0 +1,266 @@
+import Foundation
+import MintCore
+import MintTerminal
+
+/// Something to say.
+public struct Spoken: Equatable, Sendable {
+    public enum Kind: Sendable {
+        /// The answer to a key: a typed character, the line or item moved to.
+        case reply
+        /// Text a program printed.
+        case output
+        case prompt
+    }
+
+    public var text: String
+    public var kind: Kind
+
+    public init(_ text: String, _ kind: Kind) {
+        self.text = text
+        self.kind = kind
+    }
+}
+
+/// Which key went to the program, as far as it matters for what to read.
+public enum KeyKind: Sendable {
+    case character, backspace, forwardDelete, left, right, wordLeft, wordRight, up, down, home, end, tab, enter, other
+}
+
+/// Decides what to say when the screen changed: what was typed, where the cursor went, which item
+/// got the highlight, or what a program printed. It compares the screen with the one it saw last,
+/// so it reads the result of a key and never the key itself.
+///
+/// Call `keyPressed` for every key sent to the program, and `update` whenever the screen has been
+/// quiet for a moment.
+@MainActor
+public final class ScreenReader {
+    /// How long after a key a change still counts as its result.
+    static let replyTime = 1.0
+    /// More new lines than this at once are cut to the last ones.
+    static let mostLines = 400
+
+    private let engine: TerminalEngine
+    public var settings: MintSettings
+    private var screen: ScreenSnapshot
+    private var firstRow: Int
+    private var line: InputLine
+    /// Everything before it has been read or was there before.
+    private var readMark: TextMark?
+    private var key: (kind: KeyKind, time: TimeInterval)?
+    private var suggestionStyles: Set<ScreenStyle> = []
+    private var lastLineReading: TimeInterval = 0
+
+    public init(engine: TerminalEngine, settings: MintSettings = MintSettings()) {
+        self.engine = engine
+        self.settings = settings
+        screen = engine.snapshot()
+        firstRow = engine.cursor.row - screen.cursorRow
+        line = InputLine(screen)
+        readMark = engine.mark(engine.cursor)
+    }
+
+    public func keyPressed(_ kind: KeyKind, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        key = (kind, time)
+    }
+
+    /// The command as it would be with the shell's suggestion accepted; nil without one.
+    public var suggestedCommand: String? {
+        line.suggestion.isEmpty ? nil : line.text + line.suggestion
+    }
+
+    /// What is typed so far.
+    public var typedText: String { line.text.trimmingTrailingSpaces }
+
+    public func update(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [Spoken] {
+        let now = engine.snapshot()
+        let cursor = engine.cursor
+        let nowFirst = cursor.row - now.cursorRow
+        var nowLine = InputLine(now, suggestionStyles: suggestionStyles)
+        let reply = key.flatMap { time - $0.time <= Self.replyTime ? $0.kind : nil }
+        learnSuggestionStyle(now, &nowLine, reply)
+        guard now != screen || nowFirst != firstRow else { return [] }
+
+        let before = screen, beforeLine = line, beforeFirst = firstRow
+        let mark = readMark.flatMap(engine.position)
+        defer {
+            screen = now
+            firstRow = nowFirst
+            line = nowLine
+            if let readMark { engine.release(readMark) }
+            readMark = engine.mark(cursor)
+        }
+
+        var result: [Spoken]
+        if now.isAlternate != before.isAlternate {
+            // A full-screen program opened: read its screen. One closed: the old screen is back.
+            result = now.isAlternate && settings.speaksOutput ? lines(now.rows) : []
+        } else if now.isAlternate {
+            result = reply.map { answer($0, before, now, beforeLine, nowLine, sameLine: before.cursorRow == now.cursorRow) } ?? []
+        } else {
+            result = readMain(before, now, beforeLine, nowLine, beforeFirst, nowFirst, cursor, mark, reply, time)
+        }
+        result.removeAll { $0.text.isEmpty }
+        // The first thing said answers the key; what follows arrives on its own.
+        if !result.isEmpty { key = nil }
+        return result
+    }
+
+    private func readMain(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ beforeLine: InputLine, _ nowLine: InputLine,
+                          _ beforeFirst: Int, _ nowFirst: Int, _ cursor: ScreenPosition, _ mark: ScreenPosition?,
+                          _ reply: KeyKind?, _ time: TimeInterval) -> [Spoken] {
+        let sameLine = beforeFirst + beforeLine.rows.lowerBound == nowFirst + nowLine.rows.lowerBound
+        if sameLine {
+            // A prompt behind output that was read already, or what a command prints right away.
+            if reply == .enter || (nowLine.isMarked && !beforeLine.isMarked), let mark, mark < cursor {
+                return newText(from: mark, to: cursor)
+            }
+            if let reply { return answer(reply, before, now, beforeLine, nowLine, sameLine: true) }
+            // A shell redraws its command line by itself (suggestions, colours).
+            if nowLine.isMarked { return [] }
+            if let mark, mark < cursor, beforeLine.characters.count <= nowLine.characters.count,
+               nowLine.characters.starts(with: beforeLine.characters) {
+                return newText(from: mark, to: cursor)
+            }
+            // Progress on one line: not more often than it can be followed.
+            if nowLine.text != beforeLine.text, settings.speaksOutput, time - lastLineReading >= 2 {
+                lastLineReading = time
+                return [Spoken(nowLine.text.trimmingTrailingSpaces, .output)]
+            }
+            return changedRows(before, now, beforeFirst, nowFirst, onlyAbove: true)
+        }
+        if let mark, mark < cursor {
+            let fresh = newText(from: mark, to: cursor)
+            if !fresh.isEmpty { return fresh }
+        } else if mark == nil {
+            // What was read last is older than the scrollback keeps.
+            return newText(from: ScreenPosition(row: max(0, cursor.row - Self.mostLines - 1), column: 0), to: cursor)
+        }
+        // The cursor went to another line of what is being typed or shown.
+        if let reply {
+            if reply == .enter, nowLine.text.allSatisfy({ $0 == " " }) { return [] }
+            if nowLine.isMarked, nowLine.text == beforeLine.text, reply != .up, reply != .down { return [] }
+            return answer(reply, before, now, beforeLine, nowLine, sameLine: false)
+        }
+        return nowLine.isMarked ? [] : changedRows(before, now, beforeFirst, nowFirst, onlyAbove: false)
+    }
+
+    // MARK: Output
+
+    /// What programs printed between two places, and the shell's prompt, line by line. Typed
+    /// commands are left out: they were read while typing.
+    private func newText(from start: ScreenPosition, to end: ScreenPosition) -> [Spoken] {
+        guard settings.speaksOutput else { return [] }
+        var first = start.row, result: [Spoken] = []
+        if end.row - first > Self.mostLines {
+            let skipped = end.row - first - Self.mostLines
+            first = end.row - Self.mostLines
+            result.append(Spoken("\(skipped) lines skipped", .output))
+        }
+        var output = "", prompt = ""
+        for (offset, row) in engine.rows(first..<end.row + 1).enumerated() {
+            let index = first + offset
+            let from = index == start.row ? start.column : 0, to = index == end.row ? end.column : row.cells.count
+            for column in from..<max(from, min(to, row.cells.count)) {
+                let cell = row.cells[column]
+                if cell.isWideTail { continue }
+                let text = cell.text.isEmpty ? " " : cell.text
+                switch cell.content {
+                case .output: output += text
+                case .prompt: prompt += text
+                case .input: break
+                }
+            }
+            if !row.wraps || index == end.row {
+                for (text, kind) in [(output, Spoken.Kind.output), (prompt, .prompt)] {
+                    let trimmed = text.trimmingCharacters(in: .whitespaces)
+                    if !trimmed.isEmpty { result.append(Spoken(trimmed, kind)) }
+                }
+                output = ""
+                prompt = ""
+            }
+        }
+        return result
+    }
+
+    private func changedRows(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ beforeFirst: Int, _ nowFirst: Int, onlyAbove: Bool) -> [Spoken] {
+        guard settings.speaksOutput else { return [] }
+        let old = Dictionary(uniqueKeysWithValues: before.rows.enumerated().map { ($0.offset + beforeFirst, $0.element.trimmedText) })
+        return lines(now.rows.enumerated().filter { index, row in
+            (!onlyAbove || index < now.cursorRow) && !row.isBlank && old[index + nowFirst] != row.trimmedText
+        }.map(\.element))
+    }
+
+    private func lines(_ rows: [ScreenRow]) -> [Spoken] {
+        rows.map { Spoken($0.text().trimmingCharacters(in: .whitespaces), .output) }.filter { !$0.text.isEmpty }
+    }
+
+    // MARK: Answers to keys
+
+    private func answer(_ key: KeyKind, _ before: ScreenSnapshot, _ now: ScreenSnapshot,
+                        _ old: InputLine, _ new: InputLine, sameLine: Bool) -> [Spoken] {
+        if settings.tracksHighlight, key != .character, key != .backspace, let item = HighlightTracker.movedTo(before: before, after: now) {
+            return [Spoken(item, .reply)]
+        }
+        if sameLine {
+            if let edit = readEdit(key, old, new) { return edit }
+            // A completion list opened below, or a program drew something elsewhere.
+            if key == .character || key == .backspace, new.isMarked { return [] }
+            let changed = now.rows.indices.filter { !new.rows.contains($0) && !now.rows[$0].isBlank && now.rows[$0].trimmedText != before.rows[safe: $0]?.trimmedText }
+            return lines(changed.map { now.rows[$0] })
+        }
+        // Moved to another line: the line, or in full-screen programs that drew a new page, the page.
+        let changed = now.rows.indices.filter { !now.rows[$0].isBlank && now.rows[$0].trimmedText != before.rows[safe: $0]?.trimmedText }
+        if !new.isMarked, changed.count > now.rows.count / 2, key != .up, key != .down { return lines(changed.map { now.rows[$0] }) }
+        let text = new.text.trimmingCharacters(in: .whitespaces)
+        return [Spoken(text.isEmpty ? "blank" : text, .reply)]
+    }
+
+    /// What typing or moving did to the line; nil when neither the text nor the cursor changed.
+    private func readEdit(_ key: KeyKind, _ old: InputLine, _ new: InputLine) -> [Spoken]? {
+        let spoken = SpokenText(settings)
+        func say(_ text: String) -> [Spoken] { [Spoken(text, .reply)] }
+        func sayPart(_ part: [String]) -> [Spoken] {
+            part.count == 1 ? say(spoken.character(part[0])) : say(part.joined().trimmingCharacters(in: .whitespaces))
+        }
+        if old.characters == new.characters {
+            guard old.cursor != new.cursor else { return nil }
+            if key == .wordLeft || key == .wordRight { return say(new.wordAtCursor.isEmpty ? "end" : new.wordAtCursor) }
+            return say(new.characterAtCursor.map(spoken.character) ?? "end")
+        }
+        let limit = min(old.characters.count, new.characters.count)
+        var prefix = 0, suffix = 0
+        while prefix < limit, old.characters[prefix] == new.characters[prefix] { prefix += 1 }
+        while suffix < limit - prefix, old.characters[old.characters.count - 1 - suffix] == new.characters[new.characters.count - 1 - suffix] { suffix += 1 }
+        let removed = Array(old.characters[prefix..<old.characters.count - suffix])
+        let added = Array(new.characters[prefix..<new.characters.count - suffix])
+
+        if new.characters.allSatisfy({ $0 == " " }), old.characters.count > 1 { return say("blank") }
+        if key == .up || key == .down { return say(new.text.trimmingCharacters(in: .whitespaces)) }
+        if removed.isEmpty {
+            guard key == .character, added.count == 1 else { return sayPart(added) }
+            var result: [Spoken] = []
+            if settings.keyEcho.speaksWords, !(added[0].first?.isLetter ?? false), !(added[0].first?.isNumber ?? false), !new.wordBeforeCursor.isEmpty {
+                result += say(new.wordBeforeCursor)
+            }
+            if settings.keyEcho.speaksCharacters { result += say(spoken.character(added[0])) }
+            return result
+        }
+        if added.isEmpty { return sayPart(removed) }
+        // Replaced: another command from the history, or a completion that rewrote a word.
+        return say(new.text.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Text that shows up behind the cursor right after typing at the end of the line is a
+    /// suggestion, whatever colour the user's theme gives it.
+    private func learnSuggestionStyle(_ now: ScreenSnapshot, _ nowLine: inout InputLine, _ reply: KeyKind?) {
+        guard reply == .character, nowLine.isMarked, nowLine.suggestion.isEmpty, line.isMarked, line.suggestion.isEmpty,
+              line.cursor == line.characters.count, nowLine.cursor == line.cursor + 1, nowLine.characters.count > nowLine.cursor,
+              let row = now.rows[safe: now.cursorRow], let style = row.cells[safe: now.cursorColumn]?.style else { return }
+        suggestionStyles.insert(style)
+        nowLine = InputLine(now, suggestionStyles: suggestionStyles)
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

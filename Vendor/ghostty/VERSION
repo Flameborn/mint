@@ -1,0 +1,23 @@
+libghostty-vt 1.1.0, the terminal engine of Ghostty, with a stable C interface since 1.0.
+
+Ghostty    https://github.com/ghostty-org/ghostty, tag vt-1.1.0
+           commit 58deb5fb92503433c9da25047f9e7932b0ef1a2c
+           ghostty/ is that tree, unmodified, without what the library build does not read: images,
+           macos, test, po, flatpak, snap, nix, example, deps, src/font/res, dist (except
+           dist/cmake) and the repository's own editor, Nix, documentation and contribution files.
+Packages   packages/ holds the five Zig packages the build asks for, as Zig stores them (named by
+           their hash, which Zig checks against ghostty/build.zig.zon), so nothing is downloaded:
+           cbe70387fdec7ba9bdaea4c28f1ea4a09a771eec03fd8165bff1f9ae9f604daa  aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa.tar.gz
+           cf0f68a4275e59282383f46289da017166ea4cbbced04ad2af1b79f3eede3cc2  N-V-__8AAGmZhABbsPJLfbqrh6JTHsXhY6qCaLAQyx25e0XE.tar.gz
+           17877d346f7988651d6c62e45b2e3b05c86809a6442c5e34612374b2a9719a1c  N-V-__8AAP5JWgCGP_AD0teWpa4krRvE9VPZzvviGdbmN4jI.tar.gz
+           f54b4ab4ca4c48f42ecba86ba552957b49c032705bf1652f4bfc4ddc254c9b2c  translate_c-2.0.0-Q_BUWltOBwBYABF84EUL208pIFeUIwbBs29FmVBaafN5.tar.gz
+           416619f13abe89c786b7e9339ac7f2503540205b149bcdd79fde153c66023ecd  uucode-0.2.0-ZZjBPm6FVgBcY-79AHV8ckQj86z0JwOyVyj89VeZrEiv.tar.gz
+
+Ours:      build.sh, Package.swift, this file.
+Build:     Zig 0.17 (brew install zig). ReleaseSafe: the engine parses untrusted output, so bounds
+           and overflow checks stay on. A first build takes about two minutes; later runs end at
+           once while nothing changed. Outputs stay in build/ (gitignored).
+Licence:   MIT (ghostty/LICENSE). simdutf, Highway, wuffs and uucode keep their own licences.
+To update: replace ghostty/ with a newer vt- tag (drop the same folders), replace packages/ with what
+           Zig fetched into its cache, update this file, run build.sh, then
+           swift test --package-path Packages/MintTerminal.

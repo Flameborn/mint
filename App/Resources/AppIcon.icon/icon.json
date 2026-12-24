@@ -1,0 +1,8 @@
+{
+  "fill": { "linear-gradient": ["srgb:0.85000,0.97000,0.90000,1.00000", "srgb:0.45000,0.82000,0.66000,1.00000"] },
+  "groups": [
+    { "layers": [{ "image-name": "prompt.svg", "name": "prompt" }], "shadow": { "kind": "neutral", "opacity": 0.4 } },
+    { "layers": [{ "image-name": "leaf.svg", "name": "leaf" }], "shadow": { "kind": "neutral", "opacity": 0.5 } }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}

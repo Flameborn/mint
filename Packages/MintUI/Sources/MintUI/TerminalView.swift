@@ -1,0 +1,482 @@
+import AppKit
+import MintCore
+import MintReader
+import MintSpeech
+import MintTerminal
+
+/// Draws the terminal and takes its keys.
+@MainActor
+final class TerminalView: NSView, @preconcurrency NSTextInputClient {
+    let session: TerminalSession
+    /// Runs the command of a key; false when the key belongs to the shell.
+    var runCommand: ((KeyChord) -> Bool)?
+    /// The review layer keeps plain keys from the shell.
+    var isReviewing = false { didSet { needsDisplay = true } }
+    /// Set only by UI tests.
+    var spokenLog: String?
+    private(set) var columns = 80, rows = 24
+
+    private var fonts: Fonts
+    private var optionAsAlt: OptionAsAlt
+    private var lines: [[TerminalEngine.FrameCell]] = []
+    private var background = TerminalEngine.RGB(0, 0, 0)
+    private var cursor: (row: Int, column: Int, shape: TerminalEngine.Frame.CursorShape)?
+    private var cursorColor = TerminalEngine.RGB(255, 255, 255)
+    private var frameScheduled = false
+    /// Keys whose press went to the shell, so their release does too.
+    private var sentKeys: Set<UInt16> = []
+    private var markedText = ""
+    /// Text the input system made of the key being handled; nil outside of `keyDown`.
+    private var committed: String?
+    private var scrollRemainder: CGFloat = 0
+    /// VoiceOver's focus while it speaks a message (see `ImmediateSpeechHost`).
+    private var spokenMessage: SpokenMessageElement?
+
+    init(session: TerminalSession, settings: MintSettings) {
+        self.session = session
+        fonts = Fonts(name: settings.fontName, size: settings.fontSize)
+        optionAsAlt = settings.optionAsAlt
+        super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        setFrameSize(preferredSize(columns: 100, rows: 30))
+        applyAppearance()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func apply(_ settings: MintSettings) {
+        optionAsAlt = settings.optionAsAlt
+        let new = Fonts(name: settings.fontName, size: settings.fontSize)
+        if new.name != fonts.name || new.size != fonts.size {
+            fonts = new
+            updateGrid()
+            redrawAll()
+        }
+    }
+
+    // MARK: Size
+
+    private static let margin: CGFloat = 4
+
+    func preferredSize(columns: Int, rows: Int) -> NSSize {
+        NSSize(width: CGFloat(columns) * fonts.cell.width + 2 * Self.margin, height: CGFloat(rows) * fonts.cell.height + 2 * Self.margin)
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        updateGrid()
+    }
+
+    private func updateGrid() {
+        let columns = max(2, Int((bounds.width - 2 * Self.margin) / fonts.cell.width))
+        let rows = max(1, Int((bounds.height - 2 * Self.margin) / fonts.cell.height))
+        guard columns != self.columns || rows != self.rows || lines.isEmpty else { return }
+        self.columns = columns
+        self.rows = rows
+        let scale = window?.backingScaleFactor ?? 2
+        session.resize(columns: columns, rows: rows, cellWidth: Int(fonts.cell.width * scale), cellHeight: Int(fonts.cell.height * scale))
+        redrawAll()
+    }
+
+    // MARK: Drawing
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyAppearance()
+    }
+
+    private func applyAppearance() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        session.engine.setColors(text: dark ? .init(230, 230, 230) : .init(20, 20, 20), background: dark ? .init(20, 20, 20) : .init(255, 255, 255), isDark: dark)
+        redrawAll()
+    }
+
+    func redrawAll() {
+        take(session.engine.nextFrame(all: true))
+        needsDisplay = true
+    }
+
+    /// Output can arrive thousands of times a second; it is drawn at most once per screen refresh.
+    func screenChanged() {
+        guard !frameScheduled else { return }
+        frameScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 120) { [weak self] in
+            guard let self else { return }
+            frameScheduled = false
+            take(session.engine.nextFrame())
+        }
+    }
+
+    private func take(_ frame: TerminalEngine.Frame?) {
+        guard let frame else { return }
+        background = frame.background
+        cursorColor = frame.cursorColor
+        if frame.isFull || lines.count != frame.rowCount {
+            lines = (0..<frame.rowCount).map { frame.rows[$0] ?? [] }
+            needsDisplay = true
+        } else {
+            for (row, cells) in frame.rows where lines.indices.contains(row) {
+                lines[row] = cells
+                setNeedsDisplay(rect(row: row))
+            }
+        }
+        if let cursor { setNeedsDisplay(rect(row: cursor.row)) }
+        cursor = frame.cursor
+        if let cursor { setNeedsDisplay(rect(row: cursor.row)) }
+    }
+
+    private func rect(row: Int) -> NSRect {
+        NSRect(x: 0, y: Self.margin + CGFloat(row) * fonts.cell.height, width: bounds.width, height: fonts.cell.height)
+    }
+
+    private func rect(row: Int, column: Int, width: Int = 1) -> NSRect {
+        NSRect(x: Self.margin + CGFloat(column) * fonts.cell.width, y: Self.margin + CGFloat(row) * fonts.cell.height,
+               width: CGFloat(width) * fonts.cell.width, height: fonts.cell.height)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.setFillColor(background.cg)
+        context.fill(dirtyRect)
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        for (index, cells) in lines.enumerated() where rect(row: index).intersects(dirtyRect) { draw(cells, row: index, in: context) }
+        drawCursor(in: context)
+        drawReviewCursor(in: context)
+        drawMarkedText()
+    }
+
+    private func draw(_ cells: [TerminalEngine.FrameCell], row: Int, in context: CGContext) {
+        var column = 0
+        while column < cells.count {
+            // Runs of cells with one look are drawn at once.
+            var end = column + 1
+            while end < cells.count, cells[end].style == cells[column].style, cells[end].color == cells[column].color,
+                  cells[end].background == cells[column].background { end += 1 }
+            let look = cells[column], area = rect(row: row, column: column, width: end - column)
+            if let color = look.background {
+                context.setFillColor(color.cg)
+                context.fill(area)
+            }
+            if !look.style.flags.contains(.invisible) {
+                context.setFillColor(look.color.cg.copy(alpha: look.style.flags.contains(.faint) ? 0.6 : 1)!)
+                drawText(cells[column..<end], area: area, in: context)
+                drawLines(look.style.flags, area: area, in: context)
+            }
+            column = end
+        }
+    }
+
+    private func drawText(_ cells: ArraySlice<TerminalEngine.FrameCell>, area: NSRect, in context: CGContext) {
+        guard let flags = cells.first?.style.flags else { return }
+        let font = fonts.font(bold: flags.contains(.bold), italic: flags.contains(.italic))
+        let baseline = area.minY + fonts.ascent
+        var glyphs: [CGGlyph] = [], points: [CGPoint] = []
+        for (offset, cell) in cells.enumerated() where !cell.text.isEmpty && cell.text != " " {
+            let point = CGPoint(x: area.minX + CGFloat(offset) * fonts.cell.width, y: baseline)
+            let units = Array(cell.text.utf16)
+            var glyph = CGGlyph()
+            if units.count == 1, CTFontGetGlyphsForCharacters(font, units, &glyph, 1) {
+                glyphs.append(glyph)
+                points.append(CGPoint(x: point.x, y: -point.y))
+            } else {
+                // Emoji, combined characters and those of other fonts.
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: cell.text, attributes: [
+                    .font: font, .init(kCTForegroundColorFromContextAttributeName as String): true,
+                ]))
+                context.textPosition = point
+                CTLineDraw(line, context)
+            }
+        }
+        if !glyphs.isEmpty {
+            context.saveGState()
+            context.scaleBy(x: 1, y: -1)
+            context.textMatrix = .identity
+            CTFontDrawGlyphs(font, glyphs, points, glyphs.count, context)
+            context.restoreGState()
+            context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        }
+    }
+
+    private func drawLines(_ flags: ScreenStyle.Flags, area: NSRect, in context: CGContext) {
+        if flags.contains(.underline) { context.fill(CGRect(x: area.minX, y: area.minY + fonts.ascent + 2, width: area.width, height: 1)) }
+        if flags.contains(.strikethrough) { context.fill(CGRect(x: area.minX, y: area.minY + fonts.ascent * 0.68, width: area.width, height: 1)) }
+        if flags.contains(.overline) { context.fill(CGRect(x: area.minX, y: area.minY, width: area.width, height: 1)) }
+    }
+
+    private func drawCursor(in context: CGContext) {
+        guard let cursor, lines.indices.contains(cursor.row), markedText.isEmpty else { return }
+        let cell = lines[cursor.row].indices.contains(cursor.column) ? lines[cursor.row][cursor.column] : nil
+        let area = rect(row: cursor.row, column: cursor.column, width: cell?.isWide == true ? 2 : 1)
+        context.setFillColor(cursorColor.cg)
+        context.setStrokeColor(cursorColor.cg)
+        let focused = window?.isKeyWindow == true && window?.firstResponder === self
+        switch focused ? cursor.shape : .hollow {
+        case .block:
+            context.fill(area)
+            if let cell, !cell.text.isEmpty {
+                context.setFillColor((cell.background ?? background).cg)
+                drawText([cell], area: area, in: context)
+            }
+        case .bar: context.fill(CGRect(x: area.minX, y: area.minY, width: 2, height: area.height))
+        case .underline: context.fill(CGRect(x: area.minX, y: area.maxY - 2, width: area.width, height: 2))
+        case .hollow: context.stroke(area.insetBy(dx: 0.5, dy: 0.5), width: 1)
+        }
+    }
+
+    /// For people watching: a box around the character the review cursor is on.
+    private func drawReviewCursor(in context: CGContext) {
+        guard isReviewing else { return }
+        let position = session.review.position, visible = session.engine.visibleRows
+        guard visible.contains(position.row) else { return }
+        context.setStrokeColor(NSColor.systemOrange.cgColor)
+        context.stroke(rect(row: position.row - visible.lowerBound, column: position.column).insetBy(dx: -1, dy: 0), width: 2)
+    }
+
+    private func drawMarkedText() {
+        guard !markedText.isEmpty, let cursor else { return }
+        let area = rect(row: cursor.row, column: cursor.column)
+        NSAttributedString(string: markedText, attributes: [.font: fonts.regular, .foregroundColor: cursorColor.ns, .backgroundColor: background.ns,
+                                                            .underlineStyle: NSUnderlineStyle.single.rawValue]).draw(at: area.origin)
+    }
+
+    /// Moves the view so that the review cursor's line can be seen.
+    func showReviewCursor() {
+        let row = session.review.position.row, visible = session.engine.visibleRows
+        if row < visible.lowerBound { session.engine.scroll(.row(row)) }
+        if row >= visible.upperBound { session.engine.scroll(.row(row - visible.count + 1)) }
+        take(session.engine.nextFrame())
+        needsDisplay = true
+    }
+
+    // MARK: Focus
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        focusChanged(window?.isKeyWindow == true)
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        focusChanged(false)
+        return true
+    }
+
+    func focusChanged(_ focused: Bool) {
+        spokenMessage = nil
+        if session.isActive != focused { session.focusChanged(focused) }
+        needsDisplay = true
+    }
+
+    // MARK: Keys
+
+    /// Command keys come here before the menu bar sees them. The menu would run the same command,
+    /// but VoiceOver reads a menu item's title when its key is pressed.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, window?.firstResponder === self, event.modifierFlags.contains(.command),
+              let chord = KeyChord(event: event) else { return false }
+        return runCommand?(chord) ?? false
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let chord = KeyChord(event: event)
+        if markedText.isEmpty, let chord, runCommand?(chord) == true { return }
+        // While reviewing, only Ctrl keys reach the shell.
+        if isReviewing, !event.modifierFlags.contains(.control) {
+            session.speaker.say("No review command")
+            return
+        }
+        NSCursor.setHiddenUntilMouseMoves(true)
+
+        let flags = event.modifierFlags
+        let rightOption = flags.rawValue & UInt(NX_DEVICERALTKEYMASK) != 0
+        let isAlt = flags.contains(.option) && (optionAsAlt == .both || (optionAsAlt == .left && !rightOption) || (optionAsAlt == .right && rightOption))
+        if isAlt || flags.contains(.control) || flags.contains(.command) {
+            var plain = flags
+            plain.formIntersection(.shift)
+            send(event, TerminalKey(event: event, text: flags.contains(.control) ? nil : event.characters(byApplyingModifiers: plain)), KeyKind(chord))
+            return
+        }
+        // Input methods and dead keys may take several keys for one text.
+        let wasComposing = !markedText.isEmpty
+        committed = ""
+        interpretKeyEvents([event])
+        let text = committed ?? ""
+        committed = nil
+        if !text.isEmpty {
+            send(event, TerminalKey(event: event, text: text), text.count == 1 ? KeyKind(chord) : .other)
+        } else if markedText.isEmpty, !wasComposing {
+            send(event, TerminalKey(event: event, text: event.characters), KeyKind(chord))
+        }
+        needsDisplay = needsDisplay || wasComposing || !markedText.isEmpty
+    }
+
+    private func send(_ event: NSEvent, _ key: TerminalKey, _ kind: KeyKind) {
+        sentKeys.insert(event.keyCode)
+        session.send(key, kind: kind)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        guard sentKeys.remove(event.keyCode) != nil else { return }
+        session.send(TerminalKey(event: event), kind: .other)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        // Control alone silences, as it does VoiceOver.
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .control { session.speaker.stop() }
+    }
+
+    /// Without this AppKit beeps for keys such as arrows that `interpretKeyEvents` made no text of.
+    override func doCommand(by selector: Selector) {}
+
+    // MARK: NSTextInputClient
+
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+        markedText = ""
+        if committed != nil { committed! += text } else if !text.isEmpty { session.paste(text) } // dictation, the emoji picker
+        needsDisplay = true
+    }
+
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        markedText = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+        needsDisplay = true
+    }
+
+    func unmarkText() { markedText = "" }
+    func hasMarkedText() -> Bool { !markedText.isEmpty }
+    func markedRange() -> NSRange { markedText.isEmpty ? NSRange(location: NSNotFound, length: 0) : NSRange(location: 0, length: markedText.utf16.count) }
+    func selectedRange() -> NSRange { NSRange(location: 0, length: 0) }
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? { nil }
+    func characterIndex(for point: NSPoint) -> Int { NSNotFound }
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        let area = cursor.map { rect(row: $0.row, column: $0.column) } ?? .zero
+        return window?.convertToScreen(convert(area, to: nil)) ?? .zero
+    }
+
+    // MARK: Mouse
+
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+
+    override func scrollWheel(with event: NSEvent) {
+        scrollRemainder += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / fonts.cell.height : event.scrollingDeltaY
+        let lines = Int(scrollRemainder)
+        guard lines != 0 else { return }
+        scrollRemainder -= CGFloat(lines)
+        session.engine.scroll(.lines(-lines))
+        screenChanged()
+    }
+
+    // MARK: Accessibility
+
+    /// The visible text as VoiceOver's own reading commands see it. Nothing is posted when it
+    /// changes: Mint decides what is said, and VoiceOver would otherwise read over it.
+    private struct VisibleText {
+        var text: NSString
+        var lineStarts: [Int]
+    }
+
+    private var visibleText: VisibleText {
+        var text = "", starts: [Int] = []
+        for row in session.engine.rows(session.engine.visibleRows) {
+            starts.append(text.utf16.count)
+            text += row.trimmedText + "\n"
+        }
+        return VisibleText(text: text as NSString, lineStarts: starts)
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+    override func accessibilityLabel() -> String? { "Terminal" }
+    override func accessibilityIdentifier() -> String { "terminal" }
+    override func accessibilityValue() -> Any? { visibleText.text }
+    override func accessibilityNumberOfCharacters() -> Int { visibleText.text.length }
+    override func isAccessibilityFocused() -> Bool { window?.firstResponder === self }
+    override func setAccessibilityFocused(_ focused: Bool) { if focused { window?.makeFirstResponder(self) } }
+    override var accessibilityFocusedUIElement: Any? {
+        nonisolated(unsafe) var focused: Any? = self
+        MainActor.assumeIsolated { if let spokenMessage { focused = spokenMessage } }
+        return focused
+    }
+    /// UI tests read here what was said (see `Speaker.recorder`).
+    override func accessibilityPlaceholderValue() -> String? { spokenLog }
+    override func accessibilityVisibleCharacterRange() -> NSRange { NSRange(location: 0, length: visibleText.text.length) }
+    override func accessibilitySelectedText() -> String? { "" }
+
+    override func accessibilitySelectedTextRange() -> NSRange {
+        let visible = visibleText, position = session.engine.cursor
+        let line = position.row - session.engine.visibleRows.lowerBound
+        guard visible.lineStarts.indices.contains(line) else { return NSRange(location: visible.text.length, length: 0) }
+        let end = line + 1 < visible.lineStarts.count ? visible.lineStarts[line + 1] - 1 : max(0, visible.text.length - 1)
+        return NSRange(location: min(visible.lineStarts[line] + position.column, end), length: 0)
+    }
+
+    override func accessibilityInsertionPointLineNumber() -> Int { max(0, session.engine.cursor.row - session.engine.visibleRows.lowerBound) }
+    override func accessibilityLine(for index: Int) -> Int { max(0, (visibleText.lineStarts.lastIndex { $0 <= index }) ?? 0) }
+
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        let visible = visibleText
+        guard visible.lineStarts.indices.contains(line) else { return NSRange(location: NSNotFound, length: 0) }
+        let end = line + 1 < visible.lineStarts.count ? visible.lineStarts[line + 1] : visible.text.length
+        return NSRange(location: visible.lineStarts[line], length: end - visible.lineStarts[line])
+    }
+
+    override func accessibilityString(for range: NSRange) -> String? {
+        let text = visibleText.text
+        guard let part = range.intersection(NSRange(location: 0, length: text.length)) else { return "" }
+        return text.substring(with: part)
+    }
+
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? { accessibilityString(for: range).map(NSAttributedString.init) }
+
+    override func accessibilityFrame(for range: NSRange) -> NSRect {
+        let line = accessibilityLine(for: range.location), start = accessibilityRange(forLine: line).location
+        let area = rect(row: line, column: max(0, range.location - start), width: max(1, min(range.length, columns)))
+        return window?.convertToScreen(convert(area, to: nil)) ?? .zero
+    }
+}
+
+extension TerminalView: ImmediateSpeechHost {
+    func speakImmediately(_ message: String) -> Bool {
+        guard window?.firstResponder === self else { return false }
+        let element = SpokenMessageElement(message, parent: self)
+        spokenMessage = element
+        NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
+        return true
+    }
+}
+
+/// The font in its four styles, and the size of a cell.
+struct Fonts {
+    let name: String, size: Double
+    let regular: NSFont
+    let cell: CGSize
+    let ascent: CGFloat
+    private let all: [CTFont]
+
+    init(name: String, size: Double) {
+        self.name = name
+        self.size = size
+        let regular = NSFont(name: name, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        self.regular = regular
+        let manager = NSFontManager.shared
+        let bold = manager.convert(regular, toHaveTrait: .boldFontMask)
+        all = [regular, bold, manager.convert(regular, toHaveTrait: .italicFontMask), manager.convert(bold, toHaveTrait: .italicFontMask)]
+        var glyph = CGGlyph(), advance = CGSize.zero
+        CTFontGetGlyphsForCharacters(regular, Array("M".utf16), &glyph, 1)
+        CTFontGetAdvancesForGlyphs(regular, .horizontal, &glyph, &advance, 1)
+        ascent = CTFontGetAscent(regular).rounded(.up)
+        cell = CGSize(width: max(1, advance.width.rounded()), height: max(1, ascent + (CTFontGetDescent(regular) + CTFontGetLeading(regular)).rounded(.up)))
+    }
+
+    func font(bold: Bool, italic: Bool) -> CTFont { all[(bold ? 1 : 0) + (italic ? 2 : 0)] }
+}
+
+extension TerminalEngine.RGB {
+    var cg: CGColor { CGColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1) }
+    var ns: NSColor { NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1) }
+}

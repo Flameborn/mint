@@ -1,0 +1,87 @@
+name: Mint
+options:
+  bundleIdPrefix: com.flameborn
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+packages:
+  MintCore: { path: Packages/MintCore }
+  MintTerminal: { path: Packages/MintTerminal }
+  MintReader: { path: Packages/MintReader }
+  MintSpeech: { path: Packages/MintSpeech }
+  MintUI: { path: Packages/MintUI }
+
+targets:
+  Mint:
+    type: application
+    platform: macOS
+    sources:
+      - App/Sources
+      # Icon Composer document (layers in Assets/); Xcode compiles it into the app icon.
+      - path: App/Resources/AppIcon.icon
+        buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleName: Mint
+        CFBundleDisplayName: Mint
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: "Copyright 2026 Flameborn. MIT License."
+        NSPrincipalClass: NSApplication
+        # macOS asks on behalf of Mint when a program in the terminal wants one of these. Without
+        # the text the program is refused or ended without a question.
+        NSAppleEventsUsageDescription: A program in Mint wants to control another app.
+        NSBluetoothAlwaysUsageDescription: A program in Mint wants to use Bluetooth.
+        NSCalendarsFullAccessUsageDescription: A program in Mint wants to use your calendars.
+        NSCameraUsageDescription: A program in Mint wants to use the camera.
+        NSContactsUsageDescription: A program in Mint wants to use your contacts.
+        NSDesktopFolderUsageDescription: A program in Mint wants to use files in your Desktop folder.
+        NSDocumentsFolderUsageDescription: A program in Mint wants to use files in your Documents folder.
+        NSDownloadsFolderUsageDescription: A program in Mint wants to use files in your Downloads folder.
+        NSLocalNetworkUsageDescription: A program in Mint wants to find and use devices on your local network.
+        NSLocationUsageDescription: A program in Mint wants to use your location.
+        NSMicrophoneUsageDescription: A program in Mint wants to use the microphone.
+        NSNetworkVolumesUsageDescription: A program in Mint wants to use files on a network volume.
+        NSPhotoLibraryUsageDescription: A program in Mint wants to use your photos.
+        NSRemindersFullAccessUsageDescription: A program in Mint wants to use your reminders.
+        NSRemovableVolumesUsageDescription: A program in Mint wants to use files on a removable volume.
+        NSSpeechRecognitionUsageDescription: A program in Mint wants to use speech recognition.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flameborn.mint
+        PRODUCT_NAME: Mint
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: MintCore
+      - package: MintTerminal
+      - package: MintReader
+      - package: MintSpeech
+      - package: MintUI
+
+  MintUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [Tests/MintUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flameborn.mint.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Mint
+    dependencies:
+      - target: Mint
+
+schemes:
+  Mint:
+    build:
+      targets:
+        Mint: all
+    test:
+      targets: [MintUITests]

@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+**Mint** (bundle ID `com.flameborn.mint`) is a native macOS terminal in Swift, made to be used fully with a screen reader. Accessibility is a hard requirement, not a polish item; the app must also be fast, secure and look good. It is the sister project of Basil (github.com/Flameborn/basil), whose conventions apply here too.
+
+Read `progress.md` (state, decisions, open questions) at the start of every session. `ROADMAP.md` is the plan.
+
+## Working rules (from the project owner)
+
+- **Never guess. If something is unclear, ask.** Write every decision in `progress.md`; what you had to decide yourself goes under "Decided by Claude (change if wrong)".
+- Everything is modular: commands, and later triggers, sounds and plugins, go through registries, not directly into the UI.
+- **No emojis, symbol glyphs or decorative Unicode anywhere**: UI text, spoken text, docs, comments. Plain words ("Cmd+Shift+F6", "Up", "->"). In code that must handle such characters, write `\u{...}`.
+- Nothing is conveyed only by colour, icon or sound.
+- **Commit when a feature is done** (no need to ask), with `progress.md` updated in the same commit, and an entry for users under "Unreleased" in `docs/changelog.md`. Pull requests do not edit the changelog (see `CONTRIBUTING.md`).
+- Tests never touch real user settings: inject `UserDefaults`.
+- Do not copy code from tdsr (GPL); Mint is MIT.
+
+## Commands
+
+```sh
+scripts/bootstrap.sh                                      # once after cloning: builds libghostty-vt (needs Zig 0.17)
+xcodegen generate                                         # after cloning and after editing project.yml or adding app files
+xcodebuild -project Mint.xcodeproj -scheme Mint -configuration Debug -derivedDataPath build/DerivedData build
+swift test --package-path Packages/MintReader             # one package; add --filter TypingTests or --filter FishTests/...
+xcodebuild -project Mint.xcodeproj -scheme Mint -derivedDataPath build/DerivedData test \
+    -only-testing:MintUITests/MintUITests/testReviewLayer # UI tests take over the screen and keyboard
+scripts/build-dmg.sh                                      # Release build and DMG
+scripts/release.sh patch|minor|major|x.y.z [--dry-run]    # version, changelog, tag, GitHub release
+```
+
+Signing uses the identity `dev` (`Config/Base.xcconfig`), overridden in `Config/Signing.local.xcconfig`. The packages do not need signing.
+
+## Architecture
+
+One SwiftPM package per module, each depending only on those above it:
+
+| Package | Holds |
+|---|---|
+| `Vendor/ghostty` | libghostty-vt, built by `build.sh` into an xcframework (`CGhosttyVT`). `VERSION` says how to update it |
+| `MintCore` | Value types all share: `ScreenSnapshot`, `KeyChord`, `CommandRegistry`, `MintSettings`, `SettingsStore` |
+| `MintTerminal` | `TerminalEngine` (the only code that calls the C engine), `PseudoTerminal`, `ShellLaunch` and the zsh and bash integration scripts |
+| `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `ReviewCursor`, `SpokenText`, `StyleNames` |
+| `MintSpeech` | `Speaker`, `SpeechQueue`, the two voices, `Announcement` (from Basil) |
+| `MintUI` | `TerminalSession`, `TerminalView`, windows, `BuiltinCommands`, menus, settings |
+| `App/` | `AppDelegate` and the UI test fixture |
+
+### From the shell to speech
+
+1. `PseudoTerminal` reads on its own thread and calls `TerminalEngine.process`, which is protected by a lock. Drawing and reading take copies (`nextFrame`, `snapshot`, `rows`), so the main thread never holds up a program for long.
+2. `TerminalSession` collects events and waits until the screen has been quiet for `cursorDelay` (at most 0.1 s), then calls `ScreenReader.update`.
+3. `ScreenReader` compares the screen with the one it saw last. It never speaks a key itself, only its result: Fish may expand, complete or ignore it, and passwords show nothing. A tracked mark in the engine holds the place read up to, so scrolled output is neither lost nor read twice.
+4. Results are `Spoken` with a kind. A `.reply` answers a key and interrupts; `.output` and `.prompt` wait in the queue.
+
+### Shell integration
+
+Prompts, input and output are told apart cell by cell (`ScreenContent`) from the OSC 133 marks that shells send. Fish sends them itself; Mint loads its scripts for zsh (`ZDOTDIR`) and bash (`--rcfile`), then the user's own files. Every feature must also work without marks (`InputLine` then uses the whole line).
+
+- A Fish suggestion is `.input` text behind the cursor in the suggestion's colour. Moving left keeps it, so it is told apart by its style, not its place. `ScreenReader` learns unusual colours from what appears behind the cursor after typing.
+- Fish's completion list is `.input` too, below the command line; the chosen item is inverse.
+- `mint_spawn` in C starts the shell: `posix_spawn` alone gives it no controlling terminal, and Fish then refuses to start.
+
+### VoiceOver
+
+- `TerminalView` is a text area that VoiceOver can explore, but posts no change notifications: Mint decides what is said, and VoiceOver would read over it.
+- No announcement priority interrupts VoiceOver's reading of a focused element. `Announcement.postImmediately` moves the accessibility focus to an element that has the message as its label (`ImmediateSpeechHost`), which does. Medium announcements cut each other off, so `VoiceOverVoice` spaces them by an estimated reading time.
+- Commands are run from `performKeyEquivalent` before the menu sees the key, because VoiceOver reads a menu item's title when its key is pressed.
+- In settings use `ControlLabel` with an `accessibilityLabel` on the control, so VoiceOver stops once. Use steppers, not sliders (sliders fail the audit).
+
+### Security
+
+Output is untrusted. The engine is built with ReleaseSafe checks; reading the clipboard (OSC 52) is never answered; unsafe pastes ask first; shells get a cleaned environment and no inherited file descriptors.
+
+### UI tests
+
+`-MintUITest <shell>` (Debug only) gives the app its own settings and home folder, and records speech instead of speaking it. Tests read the record from the terminal's placeholder value.

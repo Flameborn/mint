@@ -1,0 +1,105 @@
+# Mint
+
+Mint is a native macOS terminal, written in Swift, that is made to be used fully with a screen reader and the keyboard. It speaks what programs print, what you type, where the cursor goes, which item of a coloured menu is highlighted, and what your shell suggests. It is the companion of [Basil](https://github.com/Flameborn/basil), an accessible file manager.
+
+Mint is a personal project in an early stage. It is not sandboxed, notarized or sold. What is planned, and in which order, is in the [roadmap](ROADMAP.md).
+
+## What works now
+
+- **Speech of its own.** Mint reads with any voice installed in macOS; language, voice, rate, pitch and volume are settings. While VoiceOver runs you choose who reads the terminal, Mint's voice or VoiceOver, and can switch with Cmd+Option+V. Menus, dialogs and settings are always VoiceOver's.
+- **Colour tracking.** Many programs show the chosen item of a menu only by its colour. Mint compares colours before and after a key and reads the item that got the highlight.
+- **Fish.** Suggestions are announced with a sound and then the whole command, and are never confused with what you typed. Moving through the completions reads each one. zsh and bash work as well, with their integration loaded by Mint itself; your own configuration files are not changed.
+- **Exit status.** Failed commands say their status by themselves. Cmd+E reads the last command, its status and how long it took.
+- **Review.** Read the screen and the whole scrollback by line, word, character, page or command without moving the cursor, with the numeric keypad or with a review layer for keyboards without one. Ask for the colours and style of a character, copy a part or the whole output of a command.
+- **A modern terminal.** The engine is libghostty-vt, the core of Ghostty: true colour, the Kitty keyboard protocol, wide characters, emoji, bracketed paste, notifications and links. Tabs are macOS window tabs.
+
+## Requirements
+
+- macOS 27 or later, Apple Silicon
+- Xcode 27 (Swift 6)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [Zig](https://ziglang.org) 0.17: `brew install xcodegen zig`
+
+## Setup
+
+```sh
+git clone https://github.com/Flameborn/mint.git
+cd mint
+scripts/bootstrap.sh    # builds the vendored terminal engine (run once, before anything else)
+xcodegen generate       # creates Mint.xcodeproj (not committed; run again after editing project.yml)
+```
+
+All third-party code is in `Vendor/`; building downloads nothing.
+
+### Code signing
+
+Mint must be signed with a stable identity, not ad hoc: an ad-hoc signature changes on every build and macOS then forgets the permissions given to Mint and the programs in it. By default the project signs with an identity named `dev`. Either create a self-signed code-signing certificate called `dev` in Keychain Access (Certificate Assistant > Create a Certificate, type Code Signing), or point the build at your own identity in `Config/Signing.local.xcconfig` (gitignored):
+
+```
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = YOURTEAMID
+```
+
+## Build, test, release
+
+```sh
+xcodebuild -project Mint.xcodeproj -scheme Mint -derivedDataPath build/DerivedData build
+swift test --package-path Packages/MintReader          # one package's tests
+xcodebuild -project Mint.xcodeproj -scheme Mint -derivedDataPath build/DerivedData test    # UI tests
+scripts/build-dmg.sh                                   # build/dist/Mint-<version>.dmg
+scripts/release.sh minor --dry-run                     # see the script's head for releases
+```
+
+## Keys
+
+Every key can be changed in Settings, Keys. These are the defaults.
+
+The numeric keypad always reviews; Shift stands for the bigger step.
+
+| Numeric keypad | Reads |
+|---|---|
+| 7, 8, 9 | previous, current, next line |
+| 4, 5, 6 | previous, current, next word (5 twice spells it) |
+| 1, 2, 3 | previous, current, next character (2 twice says it phonetically) |
+| Shift+7, Shift+9 | top of the scrollback, bottom |
+| Shift+1, Shift+3 | start, end of the line |
+| Minus, Plus | page up, page down |
+| Slash, Star | previous, next command |
+| 0, Dot | colours and style, position |
+| Equals | read on from here |
+| Enter, Shift+Enter | back to the cursor, start selecting |
+| Clear | review layer on or off |
+
+Without a keypad, Cmd+R turns the review layer on. Plain keys then review instead of going to the shell, and Escape turns it off:
+
+| Review layer | Reads |
+|---|---|
+| U, I, O (or Up, Down) | previous, current, next line |
+| J, K, L (or Option+Left, Option+Right) | previous, current, next word |
+| M, Comma, Dot (or Left, Right) | previous, current, next character |
+| Page Up, Page Down, Home, End | page, start and end of the line |
+| Shift+U, Shift+O (or Cmd+Home, Cmd+End) | top, bottom |
+| P, N | previous, next command |
+| A, W | colours and style, position |
+| S, T, G, F | exit status, output of the command, suggestion, read on |
+| R, C | start selecting, copy |
+| Q, Space | reading of new output on or off, stop speaking |
+
+Anywhere:
+
+| Key | Does |
+|---|---|
+| Control | stops speaking |
+| Cmd+E | exit status |
+| Cmd+G | the command with the shell's suggestion |
+| Cmd+Shift+O, Cmd+Shift+C | read, copy the output of the command |
+| Cmd+Up, Cmd+Down | previous, next command |
+| Shift+Page Up, Shift+Page Down, Shift+Home, Shift+End | review by page, top, bottom |
+| Cmd+L | repeat what was said last |
+| Cmd+Option+Up, Cmd+Option+Down | faster, slower |
+| Cmd+Option+V | switch between Mint's voice and VoiceOver |
+| Cmd+Option+Q | reading of new output on or off |
+| Cmd+N, Cmd+T, Cmd+W | new window, new tab, close |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Mint is released under the [MIT License](LICENSE); vendored code keeps its own licences.

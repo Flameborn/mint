@@ -1,0 +1,13 @@
+# Changelog
+
+Write new entries under "Unreleased" as you go. `scripts/release.sh` turns that section into the next version's notes.
+
+Entries for merged pull requests are added by the Changelog workflow from the pull request's description, with a link and the contributor's name (see CONTRIBUTING.md).
+
+## Unreleased
+
+- The first version of Mint: a terminal that speaks. It reads output, typing, cursor movement, prompts, exit statuses, and the highlighted item of menus and completion lists.
+- Fish, zsh and bash work without changes to your configuration. Fish's suggestions are announced with a sound and then the whole command.
+- Review the screen and the scrollback with the numeric keypad, or with the review layer (Cmd+R) on keyboards without one.
+- Mint's own voice, with language, voice, rate, pitch and volume, or VoiceOver. Cmd+Option+V switches.
+- All keys can be changed in Settings, Keys.
