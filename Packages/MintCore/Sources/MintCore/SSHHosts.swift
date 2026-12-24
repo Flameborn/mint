@@ -77,6 +77,14 @@ public enum SSHHosts {
         !name.isEmpty && !name.hasPrefix("-") && !name.unicodeScalars.contains { $0.properties.generalCategory == .control || $0 == " " }
     }
 
+    /// Whether a command line is ssh with a server's name last, and so no command for the server.
+    public static func isLogin(_ command: String) -> Bool {
+        let words = command.split(separator: " ")
+        guard words.count > 1, words[0] == "ssh", let last = words.last, !last.hasPrefix("-") else { return false }
+        // Options before the name may have a value; anything else before it is the name.
+        return !words.dropFirst().dropLast().enumerated().contains { index, word in !word.hasPrefix("-") && !words[index].hasPrefix("-") }
+    }
+
     /// The arguments of ssh for "host", "user@host" or "user@host:port"; nil for anything else.
     public static func arguments(_ text: String) -> [String]? {
         let text = text.trimmingCharacters(in: .whitespaces)

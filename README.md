@@ -118,7 +118,7 @@ Anywhere:
 | Cmd+F, Cmd+Option+Left, Cmd+Option+Right | search, earlier, later match |
 | Cmd+Shift+Up, Cmd+Shift+Down | previous, next error or warning |
 | Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
-| Cmd+K | connect to a server from .ssh/config, or another |
+| Cmd+K | connect to a server from .ssh/config, or another (see [Servers](#servers)) |
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
@@ -131,6 +131,12 @@ Anywhere:
 | Cmd+Option+V | switch between Mint's voice and VoiceOver |
 | Cmd+Option+Q | reading of new output on or off |
 | Cmd+N, Cmd+T, Cmd+W | new window, new tab, close |
+
+## Servers
+
+When you log in with ssh in Fish, zsh or bash, Mint sends its shell scripts along, so prompts, commands, exit statuses and "read the output" work on the server as they do on your Mac. This works with zsh, bash and Fish 4 on the server; other shells start as usual. The scripts are temporary files that are deleted as the shell starts, and nothing is installed. ssh with a command, forwarding only or without a terminal stays as you typed it.
+
+Devices that have no real shell, such as routers, may refuse the login. Type `command ssh name` for those, or turn it off in Settings, Terminal. If you have made an ssh function or alias yourself, Mint leaves it alone.
 
 ## Contributing
 

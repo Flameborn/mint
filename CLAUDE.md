@@ -63,6 +63,10 @@ Prompts, input and output are told apart cell by cell (`ScreenContent`) from the
 - Fish's completion list is `.input` too, below the command line; the chosen item is inverse.
 - `mint_spawn` in C starts the shell: `posix_spawn` alone gives it no controlling terminal, and Fish then refuses to start.
 
+### Servers
+
+`mint-ssh` is what the shells' `ssh` function runs: for a login it passes `.zshenv`, `mint.bash` and `remote.sh` as base64 in the command for the server, otherwise it is plain ssh. `remote.sh` says which shell starts with a made-up command mark ("mint-remote-shell zsh"). In `TerminalSession`, `connection` is the ssh that runs, `running` then a command on the server; ssh in the foreground tells the two apart. `ServerTests` use an sshd of their own with an empty home folder.
+
 ### Completions
 
 The list in `TerminalSession` belongs to Mint until the first move; nothing is sent, so typing on continues what was typed. In Fish a move sends Tab, Fish's own selection is read back from the screen, Return takes the item without running it, Escape restores the command. zsh and bash only print a list; Mint types what is missing (`insert`).

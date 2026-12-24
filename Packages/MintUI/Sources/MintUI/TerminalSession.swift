@@ -63,6 +63,11 @@ final class TerminalSession {
     private var program: String
     private var triggers: TriggerSet
     private var running: (command: String, start: Date, folder: String?)?
+    /// The ssh that runs here, while its server's shell tells of its own commands.
+    private var connection: (command: String, start: Date, folder: String?)?
+    /// The server's shell, when Mint's script told it.
+    private var remoteShell: String?
+    private var isOnServer: Bool { pty?.foregroundProgram == "ssh" }
     /// A finished command whose status waits for the prompt, which may show it.
     private var ended: (status: Int?, prompt: String, promptIsDone: Bool)?
     private var statusReading = ExitStatusReading()
@@ -89,7 +94,10 @@ final class TerminalSession {
     private let shellName: String
     /// Mint has said what this redraw shows.
     private var quietUntil = Date.distantPast
-    private var completesInShell: Bool { shellName == "fish" }
+    /// The server's shell tells of its prompt, and no command runs there.
+    var isAtServerPrompt: Bool { isOnServer && connection != nil && running == nil && InputLine(engine.snapshot()).isMarked }
+    var currentShell: String { isOnServer ? remoteShell ?? "" : shellName }
+    private var completesInShell: Bool { currentShell == "fish" }
 
     init(settings: MintSettings, speaker: Speaker, sounds: SoundPlayer, columns: Int, rows: Int, version: String, shell: String = "") {
         shellName = (shell as NSString).lastPathComponent
@@ -229,10 +237,32 @@ final class TerminalSession {
             ended?.promptIsDone = true
             typeFirst()
         case .commandStarted(let command):
+            if isOnServer {
+                // Without a running command this is ssh itself, already in front.
+                if connection == nil, let ssh = running {
+                    connection = ssh
+                    running = nil
+                }
+                let sign = "mint-remote-shell "
+                if command.hasPrefix(sign) {
+                    remoteShell = String(command.dropFirst(sign.count))
+                    break
+                }
+            }
             running = (command, Date(), localFolder)
             progress = ProgressSteps()
         case .commandEnded(let status):
             // Shells also report an end without a command, after Return on an empty line.
+            if let connection, !isOnServer {
+                // The connection is over; "exit" and what else ran on the server has no end of its own.
+                running = connection
+                self.connection = nil
+                remoteShell = nil
+            } else if let running, allSettings.setsUpServers, running.command.hasPrefix("ssh "), let status, ![0, 130, 255].contains(status),
+                      Date().timeIntervalSince(running.start) < 10, SSHHosts.isLogin(running.command) {
+                // Routers and the like know no shell. ssh's own problems end with 255.
+                tell("Mint", "If this server did not let you in, turn off commands on servers in Settings, Terminal, or type command ssh")
+            }
             guard let running else { break }
             lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start), folder: running.folder)
             self.running = nil
@@ -389,7 +419,7 @@ final class TerminalSession {
 
     func type(_ text: String) {
         guard !hasEnded else { return }
-        prepareForInput(.other)
+        prepareForInput(.enter)
         pty?.write(Data((text + "\r").utf8))
     }
 
@@ -550,7 +580,8 @@ final class TerminalSession {
     /// Runs a command at the prompt, but only at an empty one: what is there already must not run with it.
     func run(_ command: String) -> String? {
         if let problem = insertionProblem(command) { return problem }
-        if let program = foregroundProgram { return "\(program) is running" }
+        // The prompt of a server's shell is as good as this Mac's.
+        if let program = foregroundProgram, !(isOnServer && connection != nil) { return "\(program) is running" }
         guard running == nil else { return "A command is running" }
         let line = InputLine(engine.snapshot())
         guard line.isMarked else {
@@ -677,7 +708,7 @@ final class TerminalSession {
                 // Return takes the selected item without running the command.
                 press((open.shellHasSelection ? [] : [(.tab, false)]) + [(.enter, false)])
             } else {
-                insert(CompletionList.typed(item, isEscaped: shellName == "zsh"), into: open.typed)
+                insert(CompletionList.typed(item, isEscaped: currentShell == "zsh"), into: open.typed)
             }
             return true
         case KeyChord(.escape):

@@ -109,6 +109,11 @@ struct HostsAndThemesTests {
         #expect(SSHHosts.user(home: home.appendingPathComponent("none")).isEmpty)
     }
 
+    @Test func loginsAreToldFromCommands() {
+        for login in ["ssh web", "ssh -p 22 me@web", "ssh -v -i key web"] { #expect(SSHHosts.isLogin(login), "\(login)") }
+        for other in ["ssh", "ssh web ls", "ssh -p 22 web make test", "ssh -V", "sshd web", "echo a"] { #expect(!SSHHosts.isLogin(other), "\(other)") }
+    }
+
     @Test func serversNeverBecomeOptions() {
         #expect(SSHHosts.arguments("me@web") == ["ssh", "me@web"])
         #expect(SSHHosts.arguments(" me@web:22 ") == ["ssh", "-p", "22", "me@web"])

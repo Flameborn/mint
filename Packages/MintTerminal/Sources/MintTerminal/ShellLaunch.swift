@@ -26,7 +26,7 @@ public struct ShellLaunch: Sendable, Equatable {
             .filter { $0.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    public init(shell: String = "", folder: String? = nil, version: String, scripts: URL? = ShellLaunch.bundledScripts,
+    public init(shell: String = "", folder: String? = nil, version: String, scripts: URL? = ShellLaunch.bundledScripts, setsUpServers: Bool = true,
                 base: [String: String] = ProcessInfo.processInfo.environment) {
         executable = shell.isEmpty ? Self.loginShell : shell
         let name = (executable as NSString).lastPathComponent
@@ -37,7 +37,7 @@ public struct ShellLaunch: Sendable, Equatable {
         var env = base
         // Left over from whatever started Mint; another terminal's values would mislead programs.
         for key in ["TERMINFO", "TERM_SESSION_ID", "ITERM_SESSION_ID", "ITERM_PROFILE", "KITTY_WINDOW_ID", "WEZTERM_PANE",
-                    "GHOSTTY_RESOURCES_DIR", "TMUX", "STY", "SHLVL", "OLDPWD", "__CFBundleIdentifier"] { env[key] = nil }
+                    "GHOSTTY_RESOURCES_DIR", "TMUX", "STY", "SHLVL", "OLDPWD", "__CFBundleIdentifier", "MINT_SSH", "MINT_REMOTE", "MINT_ZDOTDIR"] { env[key] = nil }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
         env["TERM_PROGRAM"] = "Mint"
@@ -48,7 +48,13 @@ public struct ShellLaunch: Sendable, Equatable {
         if env["LANG"] == nil, env["LC_ALL"] == nil, env["LC_CTYPE"] == nil { env["LC_CTYPE"] = "UTF-8" }
 
         if let scripts {
+            if setsUpServers { env["MINT_SSH"] = scripts.appendingPathComponent("mint-ssh").path }
             switch name {
+            case "fish":
+                if setsUpServers {
+                    let path = scripts.appendingPathComponent("fish/mint.fish").path
+                    arguments += ["-C", "source '" + path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'") + "'"]
+                }
             case "zsh":
                 if let own = env["ZDOTDIR"] { env["MINT_ZDOTDIR"] = own }
                 env["ZDOTDIR"] = scripts.appendingPathComponent("zsh").path

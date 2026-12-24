@@ -7,6 +7,10 @@ if [[ -n "${MINT_ZDOTDIR+x}" ]]; then
 else
     unset ZDOTDIR
 fi
+if [[ -n "$MINT_REMOTE" ]]; then
+    # On a server this file is a temporary copy.
+    rm -f "$MINT_REMOTE/.zshenv"; rmdir "$MINT_REMOTE"; unset MINT_REMOTE
+fi
 [[ -r "${ZDOTDIR:-$HOME}/.zshenv" ]] && source "${ZDOTDIR:-$HOME}/.zshenv"
 
 if [[ -o interactive ]]; then
@@ -34,6 +38,11 @@ if [[ -o interactive ]]; then
         local -i result=$?
         [[ -n "$_mint_running" ]] && printf '\e]133;D;%d\e\\' $result
         _mint_running=""
+        # ssh with Mint's scripts (see mint-ssh), unless the user's files made their own.
+        if [[ -n "$MINT_SSH" && -z "$_mint_ssh" ]]; then
+            typeset -g _mint_ssh=1
+            (( $+functions[ssh] + $+aliases[ssh] )) || function ssh { /bin/sh "$MINT_SSH" "$@" }
+        fi
         _mint_folder
         # Around the prompt, again each time, because themes build PS1 anew.
         if [[ "$PS1" != *'133;A'* ]]; then

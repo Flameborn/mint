@@ -14,7 +14,7 @@ final class LiveSession {
     var session: TerminalSession { window.session }
     private(set) var said: [String] = []
     private(set) var sounds: [String] = []
-    private let home: URL
+    let home: URL
 
     init(_ settings: MintSettings) throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("mint-session-\(UUID().uuidString)")

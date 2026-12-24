@@ -14,7 +14,7 @@ Not checked yet, because no test can hear it:
 - Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. htop, fzf, lazygit, tmux and Neovim are not installed here
 - Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
-- Connecting to a real server from the list (Cmd+K); tests check only the command
+- ssh to another machine. Tests log in to an sshd on this Mac with zsh, bash and Fish as the server's shell; Linux, routers and jump hosts were not tried
 
 To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Parent/Child mismatch" once; five runs after it passed. The cause is not known.
 
@@ -54,6 +54,8 @@ To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Par
 - After typing something for the user, the review layer goes off; after going to a folder it stays on.
 - Cmd+Return and Cmd+Shift+Return stay as action keys outside the layer; O is free again. Cmd+B, and B in the layer, show the shell's folder in Basil. M and Shift+M go to marked lines.
 - Cmd+K for servers, as in Basil. Hosts come from .ssh/config only (Include is followed, Match and wildcards are left out); connecting runs ssh in a new tab. Names that ssh would take as options are refused.
+- ssh takes Mint's scripts along by default (a setting). Fish, zsh and bash get an `ssh` function unless the user has one. The scripts travel in the login command, so there is no second connection or password question. The greeting of the server is printed by Mint's script, because sshd leaves it out then; "Last login" is not shown.
+- Links and files in a server's output are still not looked up on this Mac, and going to a folder there is not offered yet.
 - Code reading: Cmd+Option+C, D in the layer. The key holds for its tab; a program's rule turns it on by itself.
 - Emoji are left to the voice by default, which knows them in its own language; names are English.
 - Text gets a contrast of at least 4.5 to 1 by default, by making it lighter or darker. Text in exactly the background's colour stays hidden; lines, blocks and Powerline signs keep their colours.

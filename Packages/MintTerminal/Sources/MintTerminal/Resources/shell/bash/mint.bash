@@ -1,11 +1,20 @@
 # Mint's bash integration, read instead of ~/.bashrc (bash --rcfile). It loads what a login shell
 # loads, then adds hooks that tell Mint where prompts, commands and exit statuses are (OSC 133)
 # and the current folder (OSC 7). Works with macOS's own bash 3.2.
+if [ -n "$MINT_REMOTE" ]; then
+    # On a server this file is a temporary copy.
+    rm -f "$MINT_REMOTE/mint.bash"; rmdir "$MINT_REMOTE"; unset MINT_REMOTE
+fi
 [ -r /etc/profile ] && . /etc/profile
 if [ -r ~/.bash_profile ]; then . ~/.bash_profile
 elif [ -r ~/.bash_login ]; then . ~/.bash_login
 elif [ -r ~/.profile ]; then . ~/.profile
 elif [ -r ~/.bashrc ]; then . ~/.bashrc
+fi
+
+# ssh with Mint's scripts (see mint-ssh), unless the user has their own.
+if [ -n "$MINT_SSH" ] && ! declare -F ssh >/dev/null && ! alias ssh >/dev/null 2>&1; then
+    ssh() { /bin/sh "$MINT_SSH" "$@"; }
 fi
 
 _mint_state=prompt

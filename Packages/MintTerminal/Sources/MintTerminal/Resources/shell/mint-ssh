@@ -1,0 +1,48 @@
+#!/bin/sh
+# What Mint's shells run for "ssh". When ssh would open a login shell, this sends Mint's shell
+# integration along, so prompts, commands and exit statuses are told on the server too. In every
+# other case it is ssh as it was typed. "command ssh" skips it.
+folder="${0%/*}"
+[ -t 0 ] && [ -t 1 ] || exec ssh "$@"
+
+host="" skip=""
+for word in "$@"; do
+    if [ -n "$skip" ]; then skip=""; continue; fi
+    case "$word" in
+        --) exec ssh "$@" ;;
+        -?*)
+            letters="${word#-}"
+            while [ -n "$letters" ]; do
+                rest="${letters#?}"
+                case "${letters%"$rest"}" in
+                    # No login shell: forwarding only, no terminal, a question, a subsystem.
+                    [NTfnGVOQWs]) exec ssh "$@" ;;
+                    # These take a value, here or in the next word.
+                    [BbcDEeFIiJLlmoPpRSw]) [ -n "$rest" ] || skip=1; break ;;
+                esac
+                letters="$rest"
+            done ;;
+        *)
+            # A second word is a command to run.
+            [ -z "$host" ] || exec ssh "$@"
+            host="$word" ;;
+    esac
+done
+[ -n "$host" ] || exec ssh "$@"
+# So can the configuration say.
+if ssh -G "$@" 2>/dev/null | grep -Ei '^(remotecommand|sessiontype|requesttty) ' |
+   grep -Eivq '^(remotecommand none|sessiontype default|requesttty (auto|true|yes|force))$'; then
+    exec ssh "$@"
+fi
+
+code=$({
+    printf '%s\n' 'umask 077; d=$(mktemp -d 2>/dev/null) || exec "${SHELL:-/bin/sh}" -l' "cat > \"\$d/.zshenv\" <<'MINT_END'"
+    cat "$folder/zsh/.zshenv"
+    printf '%s\n' MINT_END "cat > \"\$d/mint.bash\" <<'MINT_END'"
+    cat "$folder/bash/mint.bash"
+    printf '%s\n' MINT_END
+    cat "$folder/remote.sh"
+} | base64 | tr -d '\n')
+# The server's login shell reads this, whichever it is: only plain quotes, no line ends. If the
+# code cannot be unpacked there, the login goes on without it.
+exec ssh -t "$@" "exec sh -c 'eval \"\$(echo $code | (base64 -d 2>/dev/null || openssl base64 -d -A 2>/dev/null))\"; exec \"\${SHELL:-/bin/sh}\" -l'"
