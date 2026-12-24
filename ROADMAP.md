@@ -54,7 +54,7 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 
 ## Later
 
-- **Terminal** (built: colour themes with a minimum contrast; the windows of last time): split panes, profiles, find and replace of keys sent, inline images (Kitty and iTerm2) with their descriptions, drawing with Metal if CoreText is ever too slow, ligatures
+- **Terminal** (built: colour themes with a minimum contrast; the windows of last time; split panes): profiles, find and replace of keys sent, inline images (Kitty and iTerm2) with their descriptions, drawing with Metal if CoreText is ever too slow, ligatures
 - **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary; emoji and code reading): language detection; braille display output that follows the review cursor
 - **Servers** (built: a list of the hosts in .ssh/config; commands and exit statuses over SSH): tmux control mode, connections shared with Basil
 - **Scripting**: Lua plugins like Basil's for triggers, commands and reading rules; AppleScript or Shortcuts

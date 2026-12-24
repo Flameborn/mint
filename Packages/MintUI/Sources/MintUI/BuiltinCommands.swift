@@ -10,7 +10,7 @@ import MintReader
 /// ask for things (S for the exit status). No other key does anything.
 @MainActor
 public enum BuiltinCommands {
-    public static let menus = ["Shell", "Edit", "Review", "Screen", "Speech", "Watch"]
+    public static let menus = ["Shell", "Panes", "Edit", "Review", "Screen", "Speech", "Watch"]
 
     public static func register(in registry: MintCommands) {
         func add(_ id: CommandID, _ title: String, _ menu: String, _ keys: [KeyChord] = [], review: [KeyChord] = [],
@@ -25,9 +25,26 @@ public enum BuiltinCommands {
         add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.openWindow?($0.session.localFolder, $0.window, nil) }
         add("servers.show", "Connect to Server...", "Shell", [key("k", .command)]) { $0.showServers() }
         add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }
-        add("history.show", "Commands of This Tab...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }
+        add("history.show", "Commands of This Pane...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }
         add("folder.basil", "Show Folder in Basil", "Shell", [key("b", .command)], review: [key("b")]) { $0.showFolderInBasil() }
-        add("window.close", "Close", "Shell", [key("w", .command)]) { $0.window?.performClose(nil) }
+        add("window.close", "Close Pane or Tab", "Shell", [key("w", .command)]) { $0.closePane() }
+        add("window.closeAll", "Close Tab with All Panes", "Shell", [key("w", [.command, .shift])]) { $0.window?.performClose(nil) }
+
+        // Panes
+        add("pane.splitRight", "Split to the Right", "Panes", [key("d", .command)]) { $0.split(isRow: true) }
+        add("pane.splitDown", "Split Below", "Panes", [key("d", [.command, .shift])]) { $0.split(isRow: false) }
+        add("pane.left", "Pane on the Left", "Panes", [KeyChord(.left, [.command, .control])]) { $0.goToPane(.left) }
+        add("pane.right", "Pane on the Right", "Panes", [KeyChord(.right, [.command, .control])]) { $0.goToPane(.right) }
+        add("pane.up", "Pane Above", "Panes", [KeyChord(.up, [.command, .control])]) { $0.goToPane(.up) }
+        add("pane.down", "Pane Below", "Panes", [KeyChord(.down, [.command, .control])]) { $0.goToPane(.down) }
+        add("pane.next", "Next Pane", "Panes", [KeyChord(.function(6), .command)]) { $0.goToPane(by: 1) }
+        add("pane.previous", "Previous Pane", "Panes", [KeyChord(.function(6), [.command, .shift])]) { $0.goToPane(by: -1) }
+        add("pane.list", "Panes...", "Panes", [key("p", [.command, .control])]) { $0.showPanes() }
+        add("pane.only", "Show Only This Pane", "Panes", [KeyChord(.enter, [.command, .control])]) { $0.toggleOnlyPane() }
+        add("pane.edgeLeft", "Move Edge Left", "Panes", [KeyChord(.left, [.command, .control, .shift])]) { $0.movePaneEdge(isRow: true, -0.05) }
+        add("pane.edgeRight", "Move Edge Right", "Panes", [KeyChord(.right, [.command, .control, .shift])]) { $0.movePaneEdge(isRow: true, 0.05) }
+        add("pane.edgeUp", "Move Edge Up", "Panes", [KeyChord(.up, [.command, .control, .shift])]) { $0.movePaneEdge(isRow: false, -0.05) }
+        add("pane.edgeDown", "Move Edge Down", "Panes", [KeyChord(.down, [.command, .control, .shift])]) { $0.movePaneEdge(isRow: false, 0.05) }
 
         // Edit
         add("edit.copy", "Copy Selection", "Edit", [key("c", .command)], review: [key("c")]) {

@@ -234,4 +234,28 @@ final class MintUITests: XCTestCase {
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(app.tabGroups.firstMatch.waitForNonExistence(timeout: 5))
     }
+
+    @MainActor func testPanes() throws {
+        let terminal = launch()
+        waitForSpeech(terminal, "percent")
+        app.typeKey("d", modifierFlags: .command)
+        // Two terminals from here on, so each is asked for by its place.
+        let left = app.textViews.matching(NSPredicate(format: "label CONTAINS 'pane 1 of 2'")).firstMatch
+        let right = app.textViews.matching(NSPredicate(format: "label CONTAINS 'pane 2 of 2'")).firstMatch
+        XCTAssertTrue(left.waitForExistence(timeout: 5) && right.exists)
+        waitForSpeech(left, "Pane 2 of 2")
+        XCTAssertGreaterThan(right.frame.minX, left.frame.maxX)
+        waitForText(right, "%")
+        app.typeText("echo Over here\n")
+        waitForText(right, "\nOver here\n")
+        app.typeKey(.leftArrow, modifierFlags: [.command, .control])
+        waitForSpeech(left, "Pane 1 of 2")
+        app.typeText("echo Back again\n")
+        waitForText(left, "\nBack again\n")
+        XCTAssertFalse((right.value as? String ?? "").contains("Back again"))
+        try audit(app.windows.firstMatch)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(left.waitForNonExistence(timeout: 5))
+        waitForText(app.textViews["terminal"], "Over here")
+    }
 }

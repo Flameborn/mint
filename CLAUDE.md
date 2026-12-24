@@ -75,6 +75,10 @@ The list in `TerminalSession` belongs to Mint until the first move; nothing is s
 
 `ActionFinder` says what a line of output names, starting from the folder its command ran in (`TerminalSession.LastCommand.folder`; `ReviewCursor.indexOfCommand` matches the screen with the history from the end). What can be done with it is the list `TargetActions`: the first that fits is the key's, all that fit are the menu. Text goes to the shell only through `TerminalSession.run` and `insertText`, which refuse control characters and a prompt that is not empty.
 
+### Panes
+
+A window has several `TerminalPane`s; `session` and `terminal` of `TerminalWindowController` are those of the active one, so commands need not know of panes. The layout is a value, `PaneTree` in MintCore, drawn by `PaneContainer`. Whatever answers later (a list, a menu, a server) goes through `inThisPane`, or it would act on the pane that is active by then.
+
 ### Handed over by other apps
 
 `AppDelegate.open` takes folders and scripts (`docs/other-apps.md`). A script runs through `TerminalSession.firstCommand`, typed at the first prompt mark, or after 3 s in shells without marks.

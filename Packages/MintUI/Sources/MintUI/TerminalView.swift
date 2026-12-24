@@ -19,6 +19,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             needsDisplay = true
         }
     }
+    /// Called when it gets the keys, also through a click or VoiceOver.
+    var onFocus: (() -> Void)?
+    /// "pane 2 of 3, vim"; nil when it is the only one.
+    var place: (() -> String)?
     /// Set only by UI tests.
     var spokenLog: String?
     private(set) var columns = 80, rows = 24
@@ -51,6 +55,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         themes = (settings.theme(dark: false), settings.theme(dark: true))
         minimumContrast = settings.minimumContrast
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        // Else it paints over the panes next to it.
+        clipsToBounds = true
         setFrameSize(preferredSize(columns: 100, rows: 30))
         applyAppearance()
         registerForDraggedTypes([.fileURL, .string])
@@ -308,6 +314,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     override func becomeFirstResponder() -> Bool {
         focusChanged(window?.isKeyWindow == true)
+        onFocus?()
         return true
     }
 
@@ -465,7 +472,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
-    override func accessibilityLabel() -> String? { "Terminal" }
+    override func accessibilityLabel() -> String? { place.map { "Terminal, " + $0() } ?? "Terminal" }
     override func accessibilityIdentifier() -> String { "terminal" }
     override func accessibilityValue() -> Any? { visibleText.text }
     override func accessibilityNumberOfCharacters() -> Int { visibleText.text.length }

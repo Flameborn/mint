@@ -96,7 +96,7 @@ Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While
 | Backspace | back to the cursor |
 | M, Shift+M | previous, next line that a trigger marked |
 | B | show the shell's folder in Basil |
-| L, H | links, commands of this tab |
+| L, H | links, commands of this pane |
 | V, Shift+V, X | read, follow, silence this part of a split screen |
 | 1 to 9, Shift+1 to 9 | read a marked place (twice: read it when it changes), mark the line |
 | A, W | colours and style, position |
@@ -122,7 +122,7 @@ Anywhere:
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
-| Cmd+Shift+H, Cmd+Shift+P | commands of this tab, everything Mint can do |
+| Cmd+Shift+H, Cmd+Shift+P | commands of this pane, everything Mint can do |
 | Cmd+Shift+E, Cmd+Shift+F, Cmd+Shift+I | tell me when it ends, when it prints a text, when it is quiet |
 | Cmd+Shift+R, Cmd+Shift+Y | read this part of the screen, summary of the output |
 | Cmd+Option+1 to 9 | read a marked place |
@@ -130,7 +130,25 @@ Anywhere:
 | Cmd+Option+Up, Cmd+Option+Down | faster, slower |
 | Cmd+Option+V | switch between Mint's voice and VoiceOver |
 | Cmd+Option+Q | reading of new output on or off |
-| Cmd+N, Cmd+T, Cmd+W | new window, new tab, close |
+| Cmd+N, Cmd+T | new window, new tab |
+| Cmd+W, Cmd+Shift+W | close the pane or tab, close the tab with all its panes |
+| Cmd+D, Cmd+Shift+D | new pane on the right, below (see [Panes](#panes)) |
+
+## Panes
+
+A tab can be split into several panes, each with its own shell. A new pane starts in the folder of the one it came from. When you move to a pane, Mint says its place and what runs in it: "Pane 2 of 3, vim".
+
+| Key | Does |
+|---|---|
+| Cmd+D, Cmd+Shift+D | new pane on the right, below |
+| Cmd+Ctrl+arrows | go to the pane on that side |
+| Cmd+F6, Cmd+Shift+F6 | next, previous pane |
+| Cmd+Ctrl+P | list of panes |
+| Cmd+Ctrl+Return | show only this pane, or all again |
+| Cmd+Ctrl+Shift+arrows | move the edge between panes |
+| Cmd+W | close the pane |
+
+Mint reads the pane you are in. The others behave like tabs in the background: triggers, "Tell me when" and long commands still speak up.
 
 ## Servers
 

@@ -87,7 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Only folders are kept: nothing that ran is started again.
     private struct SavedWindow: Codable {
         var frame: String
-        var folders: [String?]
+        /// Of each tab.
+        var panes: [PaneTree<String>]
         var selected: Int
     }
 
@@ -101,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let tabs = window.tabGroup?.windows ?? [window]
             tabs.forEach { seen.insert(ObjectIdentifier($0)) }
             let controllers = tabs.compactMap { $0.windowController as? TerminalWindowController }
-            saved.append(SavedWindow(frame: window.frameDescriptor, folders: controllers.map(\.folder),
+            saved.append(SavedWindow(frame: window.frameDescriptor, panes: controllers.map(\.layout),
                                      selected: tabs.firstIndex { $0 === window.tabGroup?.selectedWindow } ?? 0))
         }
         defaults.set(try? JSONEncoder().encode(saved), forKey: Self.windowsKey)
@@ -112,11 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ? defaults.data(forKey: Self.windowsKey).flatMap { try? JSONDecoder().decode([SavedWindow].self, from: $0) } ?? [] : []
         for item in saved {
             var tabs: [NSWindow] = []
-            for folder in item.folders {
-                var isFolder: ObjCBool = false
-                let isThere = folder.map { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue } ?? false
-                guard let window = openWindow(folder: isThere ? folder : nil, asTabOf: tabs.last)?.window else { continue }
+            for panes in item.panes {
+                let folder = panes.panes.first ?? ""
+                guard let controller = openWindow(folder: folder.isEmpty ? nil : folder, asTabOf: tabs.last), let window = controller.window else { continue }
                 if tabs.isEmpty { window.setFrame(from: item.frame) }
+                controller.restore(panes)
                 tabs.append(window)
             }
             if tabs.indices.contains(item.selected) { tabs[item.selected].makeKeyAndOrderFront(nil) }
@@ -129,11 +130,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for window in windows { window.applySettings() }
     }
 
+    /// A folder that is gone (or on a disk that is) becomes the home folder.
+    private func launch(_ folder: String?) -> ShellLaunch {
+        var isFolder: ObjCBool = false
+        let folder = folder.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
+        return fixture?.launch(folder: folder, version: version) ?? ShellLaunch(shell: settings.value.shell, folder: folder, version: version, setsUpServers: settings.value.setsUpServers)
+    }
+
     @discardableResult
     private func openWindow(folder: String?, asTabOf parent: NSWindow?) -> TerminalWindowController? {
-        let launch = fixture?.launch(folder: folder, version: version) ?? ShellLaunch(shell: settings.value.shell, folder: folder, version: version, setsUpServers: settings.value.setsUpServers)
+        let launch = launch(folder)
         do {
             let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
+            controller.makeLaunch = { [unowned self] in self.launch($0) }
             controller.openWindow = { [weak self] folder, parent, command in
                 let new = self?.openWindow(folder: folder, asTabOf: parent)
                 if let command { new?.runAtStart(command: command) }
@@ -165,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let running = windows.compactMap(\.runningProgram)
+        let running = windows.flatMap(\.runningPrograms)
         guard !running.isEmpty, fixture == nil else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = running.count == 1 ? "Quit while \(running[0]) is running?" : "Quit while \(running.count) programs are running?"

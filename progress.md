@@ -14,6 +14,7 @@ Not checked yet, because no test can hear it:
 - Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. htop, fzf, lazygit, tmux and Neovim are not installed here
 - Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
+- The UI tests since panes were added, `testPanes` among them: macOS asked for a password to allow automation. Panes are checked by package tests with real shells
 - ssh to another machine. Tests log in to an sshd on this Mac with zsh, bash and Fish as the server's shell; Linux, routers and jump hosts were not tried
 
 To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Parent/Child mismatch" once; five runs after it passed. The cause is not known.
@@ -57,6 +58,10 @@ To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Par
 - ssh takes Mint's scripts along by default (a setting). Fish, zsh and bash get an `ssh` function unless the user has one. The scripts travel in the login command, so there is no second connection or password question. The greeting of the server is printed by Mint's script, because sshd leaves it out then; "Last login" is not shown.
 - The action key on servers asks over ssh's own connection: `mint-ssh` makes ssh open a control socket in a private folder of the tab, or links to the one the user's configuration names. Only names in the line the cursor is on are asked for, when the key is pressed.
 - A file on a server opens as a copy on this Mac, up to 100 MB, marked as downloaded so macOS checks it. Copies are in the temporary folder, which macOS empties by itself. Changes are not sent back; the menu has "Edit on the Server", with vi unless an editor in the terminal is set.
+- Panes: Cmd+D and Cmd+Shift+D as in iTerm2. Moving is Cmd+Ctrl+arrows, not Cmd+[ and Cmd+], which many layouts (Hungarian too) cannot type. Cmd+F6 goes to the next pane, Cmd+Ctrl+Return shows only one, Cmd+Ctrl+Shift+arrows move the edge.
+- Panes that are not active behave like background tabs: their output is not read. Reading a second pane while working in the first is not offered yet.
+- While VoiceOver runs, it reads the pane's label as the focus moves, so Mint does not say it too.
+- Cmd+W closes the pane first, then the tab; Cmd+Shift+W the tab with all panes. The review layer, search and quiet belong to a pane.
 - In the list of commands, ssh now stands before what ran on its server, as on the screen.
 - Code reading: Cmd+Option+C, D in the layer. The key holds for its tab; a program's rule turns it on by itself.
 - Emoji are left to the voice by default, which knows them in its own language; names are English.

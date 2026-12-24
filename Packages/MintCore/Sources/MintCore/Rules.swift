@@ -10,7 +10,7 @@ public enum FeedbackEvent: String, Codable, Sendable, CaseIterable {
         case .success: "A command succeeded"
         case .failure: "A command failed"
         case .longCommand: "A long command ended while you were elsewhere"
-        case .otherTab: "New output in another tab"
+        case .otherTab: "New output in another tab or pane"
         case .edge: "The review cursor is at an edge"
         case .suggestion: "The shell suggests a command"
         case .completions: "The completion list opened"

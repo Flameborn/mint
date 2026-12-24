@@ -6,12 +6,24 @@ import MintTerminal
 
 public typealias MintCommands = CommandRegistry<TerminalWindowController>
 
-/// A terminal window with one shell. Tabs are macOS window tabs, so VoiceOver and the Window menu
+/// A terminal window with one or more shells, each in a pane. Commands work on the active pane,
+/// which `session` and `terminal` stand for. Tabs are macOS window tabs, so VoiceOver and the Window menu
 /// handle them like in other apps.
 @MainActor
 public final class TerminalWindowController: NSWindowController, NSWindowDelegate {
-    let session: TerminalSession
-    let terminal: TerminalView
+    var session: TerminalSession { active.session }
+    var terminal: TerminalView { active.terminal }
+    /// In no order; `tree` has it.
+    private(set) var panes: [TerminalPane]
+    private(set) var active: TerminalPane
+    private var tree: PaneTree<ObjectIdentifier>
+    private var showsOnlyActive = false
+    private let container = PaneContainer()
+    private let speaker: Speaker
+    private let sounds: SoundPlayer
+    private let version: String
+    /// How a shell for another pane starts, in a folder; set by the app.
+    public var makeLaunch: ((_ folder: String?) -> ShellLaunch)?
     private let commands: MintCommands
     private let settings: SettingsStore
     private var lastCommand: (id: CommandID, time: TimeInterval)?
@@ -25,34 +37,62 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         self.settings = settings
         self.commands = commands
         home = launch.environment["HOME"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
-        session = TerminalSession(settings: settings.value, speaker: speaker, sounds: sounds, columns: 80, rows: 24, version: version, shell: launch.executable)
-        terminal = TerminalView(session: session, settings: settings.value)
-        let window = NSWindow(contentRect: terminal.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        self.speaker = speaker
+        self.sounds = sounds
+        self.version = version
+        let pane = Self.pane(launch, settings.value, speaker, sounds, version)
+        panes = [pane]
+        active = pane
+        tree = .pane(ObjectIdentifier(pane))
+        let window = NSWindow(contentRect: pane.terminal.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Mint"
         window.tabbingIdentifier = "terminal"
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 200, height: 100)
         super.init(window: window)
-        window.contentView = terminal
+        container.frame = pane.terminal.frame
+        window.contentView = container
+        container.onMove = { [weak self] in
+            self?.tree = $0
+            self?.layOut()
+        }
+        connect(pane)
+        layOut()
         window.initialFirstResponder = terminal
         window.delegate = self
         window.center()
-        session.delegate = self
-        terminal.runCommand = { [weak self] in self?.run($0) ?? false }
-        terminal.isReviewKey = { [commands] in commands.command(for: $0, reviewing: false) != nil }
         try session.start(launch, columns: terminal.columns, rows: terminal.rows)
+    }
+
+    private static func pane(_ launch: ShellLaunch, _ settings: MintSettings, _ speaker: Speaker, _ sounds: SoundPlayer, _ version: String) -> TerminalPane {
+        let session = TerminalSession(settings: settings, speaker: speaker, sounds: sounds, columns: 80, rows: 24, version: version, shell: launch.executable)
+        return TerminalPane(session: session, terminal: TerminalView(session: session, settings: settings))
+    }
+
+    private func connect(_ pane: TerminalPane) {
+        pane.session.delegate = self
+        pane.terminal.runCommand = { [weak self] in self?.run($0) ?? false }
+        pane.terminal.isReviewKey = { [commands] in commands.command(for: $0, reviewing: false) != nil }
+        pane.terminal.onFocus = { [weak self, weak pane] in
+            guard let self, let pane, pane !== active, panes.contains(where: { $0 === pane }) else { return }
+            active = pane
+            layOut()
+            showTitle()
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     public func applySettings() {
-        session.apply(settings.value)
-        terminal.apply(settings.value)
+        for pane in panes {
+            pane.session.apply(settings.value)
+            pane.terminal.apply(settings.value)
+        }
     }
 
     /// For UI tests: what Mint said, readable next to the terminal's text.
-    public func showSpoken(_ log: String) { terminal.spokenLog = log }
+    public func showSpoken(_ log: String) { for pane in panes { pane.terminal.spokenLog = log } }
 
     // MARK: Commands
 
@@ -109,7 +149,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
             alert.informativeText = "The clipboard has \(count) line\(count == 1 ? "" : "s"), and what is running now would take each line end as Return."
             alert.addButton(withTitle: "Paste")
             alert.addButton(withTitle: "Cancel")
-            alert.beginSheetModal(for: window) { [weak self] in if $0 == .alertFirstButtonReturn { self?.session.paste(text) } }
+            alert.beginSheetModal(for: window) { [session] in if $0 == .alertFirstButtonReturn { session.paste(text) } }
             return
         }
         session.paste(text)
@@ -119,9 +159,6 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     public func runAtStart(script: String) { session.firstCommand = ShellQuoting.escape(script) }
 
     public func runAtStart(command: String) { session.firstCommand = command }
-
-    /// Where the shell is, to open a window there the next time.
-    public var folder: String? { session.localFolder }
 
     func showFolderInBasil() {
         guard let folder = session.localFolder else { return session.speaker.say("The shell's folder is not known") }
@@ -135,7 +172,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         guard !hosts.isEmpty else { return askServer() }
         ListPanel.show("Servers", hosts.map(\.title), over: window, actions: [
             .init(title: "Connect") { [weak self] in self?.connect(hosts[$0].name) },
-            .init(title: "Connect Here") { [weak self] in self?.connect(hosts[$0].name, here: true) },
+            .init(title: "Connect Here", run: inThisPane { $0.connect(hosts[$1].name, here: true) }),
             .init(title: "Another Server...") { [weak self] _ in self?.askServer() },
         ])
     }
@@ -163,32 +200,30 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         ListPanel.show("Links", links.map(\.title), over: window, actions: [
             .init(title: "Open") { [weak self] in self?.session.speaker.say(LinkOpener.open(links[$0])) },
             .init(title: "Copy") { [weak self] in self?.copy(LinkOpener.copyText(links[$0]), "Copied") },
-            .init(title: "Go To") { [weak self] row in self.map { $0.answer($0.session.review.move(toLink: links[row])) } },
+            .init(title: "Go To", run: inThisPane { $0.answer($0.session.review.move(toLink: links[$1])) }),
         ])
     }
 
     func showHistory() {
         let history = Array(session.history.reversed()), text = session.spokenText
         guard !history.isEmpty else { return session.speaker.say("No command has finished yet") }
-        ListPanel.show("Commands of This Tab", history.map {
+        ListPanel.show("Commands of This Pane", history.map {
             "\($0.command), \($0.status.map { "exit status \($0)" } ?? "no exit status"), \(TerminalSession.duration($0.seconds))"
         }, over: window, actions: [
-            .init(title: "Go To") { [weak self] row in self.map { $0.answer($0.session.review.moveToCommand(fromEnd: row + 1)) } },
-            .init(title: "Read Output") { [weak self] in
-                guard let session = self?.session else { return }
-                _ = session.review.moveToCommand(fromEnd: $0 + 1)
+            .init(title: "Go To", run: inThisPane { $0.answer($0.session.review.moveToCommand(fromEnd: $1 + 1)) }),
+            .init(title: "Read Output", run: inThisPane {
+                let session = $0.session
+                _ = session.review.moveToCommand(fromEnd: $1 + 1)
                 let lines = session.review.outputOfCommand().map(text.line).filter { !$0.isEmpty }
                 session.speaker.say(lines: lines.isEmpty ? ["No output"] : lines, interrupting: true)
-            },
-            .init(title: "Copy Output") { [weak self] in
-                guard let self else { return }
-                _ = session.review.moveToCommand(fromEnd: $0 + 1)
-                copy(session.review.outputOfCommand().joined(separator: "\n"), "Copied")
-            },
-            .init(title: "Run Again") { [weak self] in
-                guard let session = self?.session, let problem = session.run(history[$0].command) else { return }
-                session.speaker.say(problem)
-            },
+            }),
+            .init(title: "Copy Output", run: inThisPane {
+                _ = $0.session.review.moveToCommand(fromEnd: $1 + 1)
+                $0.copy($0.session.review.outputOfCommand().joined(separator: "\n"), "Copied")
+            }),
+            .init(title: "Run Again", run: inThisPane {
+                if let problem = $0.session.run(history[$1].command) { $0.session.speaker.say(problem) }
+            }),
         ])
     }
 
@@ -198,7 +233,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         ListPanel.show("Commands", all.map { command in
             let keys = commands.chords(for: command.id, layer: .always).map(\.description).joined(separator: " or ")
             return keys.isEmpty ? command.title : "\(command.title), \(keys)"
-        }, over: window, filterFirst: true, actions: [.init(title: "Run") { [weak self] in self?.run(all[$0]) }])
+        }, over: window, filterFirst: true, actions: [.init(title: "Run", run: inThisPane { $0.run(all[$1]) })])
     }
 
     // MARK: Searching
@@ -220,8 +255,8 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     func watchText() {
         TextPrompt.ask("Tell you when what is printed?", "The next line with this text is read, also while you are elsewhere. Empty ends watching.",
-                       button: "Watch", over: window) { [weak self] text in
-            guard let self, let text else { return }
+                       button: "Watch", over: window) { [session] text in
+            guard let text else { return }
             session.speaker.say(session.watchText(text))
         }
     }
@@ -230,6 +265,162 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         session.speaker.say(what)
+    }
+
+    // MARK: Panes
+
+    /// For what happens after a list, a menu or a server's answer: it belongs to the pane it was
+    /// asked for in, which becomes active again. Nothing happens when that is gone.
+    func inThisPane<Value>(_ run: @escaping @MainActor (TerminalWindowController, Value) -> Void) -> @MainActor (Value) -> Void {
+        { [weak self, weak pane = active] value in
+            guard let self, let pane, panes.contains(where: { $0 === pane }) else { return }
+            if pane !== active { focus(pane) }
+            run(self, value)
+        }
+    }
+
+    private var ordered: [TerminalPane] { tree.panes.compactMap(pane) }
+    private func pane(_ id: ObjectIdentifier) -> TerminalPane? { panes.first { ObjectIdentifier($0) == id } }
+
+    private func layOut() {
+        let all = ordered
+        for (index, pane) in all.enumerated() { pane.terminal.place = all.count == 1 ? nil : { [weak pane] in "pane \(index + 1) of \(all.count), \(pane?.name ?? "")" } }
+        container.show(tree, Dictionary(uniqueKeysWithValues: panes.map { (ObjectIdentifier($0), $0.terminal) }), active: ObjectIdentifier(active), onlyActive: showsOnlyActive)
+    }
+
+    private func focus(_ pane: TerminalPane) {
+        active = pane
+        // Before the focus: a view that is hidden cannot have it.
+        layOut()
+        window?.makeFirstResponder(pane.terminal)
+        showTitle()
+    }
+
+    /// VoiceOver reads the pane's label as the focus moves there; Mint would say the same twice.
+    private func sayPane(_ before: String = "") {
+        let text = [before, panes.count == 1 ? active.name : active.terminal.place?() ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        if NSWorkspace.shared.isVoiceOverEnabled, speaker.recorder == nil { speaker.stop() } else { speaker.say(text.prefix(1).uppercased() + text.dropFirst(), .keys) }
+    }
+
+    /// Opens a pane to the right of this one or below it, in the same folder.
+    func split(isRow: Bool) {
+        guard let launch = makeLaunch?(session.localFolder) else { return }
+        // Room for a few words and lines in both.
+        guard isRow ? terminal.columns >= 24 : terminal.rows >= 7 else { return speaker.say("Not enough room") }
+        let new = Self.pane(launch, settings.value, speaker, sounds, version), before = tree
+        showsOnlyActive = false
+        connect(new)
+        panes.append(new)
+        tree.split(ObjectIdentifier(active), isRow: isRow, new: ObjectIdentifier(new))
+        layOut()
+        do { try new.session.start(launch, columns: new.terminal.columns, rows: new.terminal.rows) } catch {
+            panes.removeAll { $0 === new }
+            tree = before
+            layOut()
+            return speaker.say("The shell could not be started")
+        }
+        focus(new)
+        sayPane()
+    }
+
+    func goToPane(_ direction: PaneTree<ObjectIdentifier>.Direction) {
+        guard panes.count > 1 else { return speaker.say("Only one pane", .keys) }
+        guard let next = tree.neighbor(of: ObjectIdentifier(active), direction).flatMap(pane) else { return speaker.say("No pane there", .keys) }
+        focus(next)
+        sayPane()
+    }
+
+    func goToPane(by delta: Int) {
+        let all = ordered
+        guard all.count > 1, let index = all.firstIndex(where: { $0 === active }) else { return speaker.say("Only one pane", .keys) }
+        focus(all[(index + delta + all.count) % all.count])
+        sayPane()
+    }
+
+    func showPanes() {
+        let all = ordered
+        guard all.count > 1 else { return speaker.say("Only one pane") }
+        ListPanel.show("Panes", all.map { "\($0.name), \($0.terminal.columns) columns, \($0.terminal.rows) lines" + ($0 === active ? ", active" : "") }, over: window, actions: [
+            .init(title: "Go To") { [weak self] row in
+                guard let self, panes.contains(where: { $0 === all[row] }) else { return }
+                focus(all[row])
+                sayPane()
+            },
+        ])
+    }
+
+    /// Moves the line on the right of the pane, or on its left when it is the last; the same below and above.
+    func movePaneEdge(isRow: Bool, _ delta: Double) {
+        guard !showsOnlyActive, let divider = tree.divider(of: ObjectIdentifier(active), isRow: isRow) else { return speaker.say("Nothing to move there", .keys) }
+        tree.move(divider.path, divider.index, by: delta)
+        layOut()
+        speaker.say(isRow ? "\(terminal.columns) columns" : "\(terminal.rows) lines", .keys)
+    }
+
+    func toggleOnlyPane() {
+        guard panes.count > 1 else { return speaker.say("Only one pane") }
+        showsOnlyActive.toggle()
+        layOut()
+        speaker.say(showsOnlyActive ? "Only this pane" : "All panes")
+    }
+
+    /// The pane, or the tab when it has no other.
+    func closePane() {
+        guard panes.count > 1 else { window?.performClose(nil); return }
+        let pane = active
+        guard !pane.session.hasEnded, let program = pane.session.foregroundProgram, let window else { return remove(pane) }
+        askToClose([program], "Closing the pane ends it.", over: window) { [weak self] in self?.remove(pane) }
+    }
+
+    private func remove(_ pane: TerminalPane) {
+        guard let index = ordered.firstIndex(where: { $0 === pane }), let rest = tree.removing(ObjectIdentifier(pane)) else { return }
+        let wasActive = pane === active
+        tree = rest
+        panes.removeAll { $0 === pane }
+        showsOnlyActive = showsOnlyActive && !wasActive
+        // First the focus: the view that has it is about to go.
+        if wasActive {
+            focus(ordered[min(index, panes.count - 1)])
+            sayPane("Closed")
+        } else {
+            layOut()
+        }
+        pane.session.isActive = false
+        pane.session.close()
+    }
+
+    private func askToClose(_ programs: [String], _ detail: String, over window: NSWindow, _ close: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = programs.count == 1 ? "Close while \(programs[0]) is running?" : "Close while \(programs.count) programs are running?"
+        alert.informativeText = programs.count == 1 ? detail : "Closing the window ends them: \(programs.joined(separator: ", "))."
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { close() } }
+    }
+
+    /// The panes with their folders, to open them the next time; an empty name is one that is not known.
+    public var layout: PaneTree<String> { tree.map { pane($0)?.session.localFolder ?? "" } }
+
+    /// Opens the other panes of a saved layout; the first is there already.
+    public func restore(_ layout: PaneTree<String>) {
+        guard panes.count == 1, let makeLaunch, (2...50).contains(layout.panes.count) else { return }
+        var isFirst = true
+        var starts: [(TerminalPane, ShellLaunch)] = []
+        tree = layout.map { folder in
+            if isFirst {
+                isFirst = false
+                return ObjectIdentifier(active)
+            }
+            let launch = makeLaunch(folder.isEmpty ? nil : folder), pane = Self.pane(launch, settings.value, speaker, sounds, version)
+            connect(pane)
+            panes.append(pane)
+            starts.append((pane, launch))
+            return ObjectIdentifier(pane)
+        }
+        layOut()
+        for (pane, launch) in starts {
+            do { try pane.session.start(launch, columns: pane.terminal.columns, rows: pane.terminal.rows) } catch { remove(pane) }
+        }
     }
 
     // MARK: Window
@@ -242,36 +433,36 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     }
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard !session.hasEnded, let program = session.foregroundProgram else { return true }
-        let alert = NSAlert()
-        alert.messageText = "Close while \(program) is running?"
-        alert.informativeText = "Closing the window ends it."
-        alert.addButton(withTitle: "Close")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: sender) { [weak self] in if $0 == .alertFirstButtonReturn { self?.close() } }
+        let programs = runningPrograms
+        guard !programs.isEmpty else { return true }
+        askToClose(programs, "Closing the window ends it.", over: sender) { [weak self] in self?.close() }
         return false
     }
 
     public func windowWillClose(_ notification: Notification) {
-        session.isActive = false
-        session.close()
+        for pane in panes {
+            pane.session.isActive = false
+            pane.session.close()
+        }
         onClose?(self)
     }
 
-    public var runningProgram: String? { session.hasEnded ? nil : session.foregroundProgram }
+    public var runningPrograms: [String] { ordered.compactMap { $0.session.hasEnded ? nil : $0.session.foregroundProgram } }
+
+    private func showTitle() { window?.title = session.title.isEmpty ? "Mint" : session.title }
 }
 
 extension TerminalWindowController: TerminalSessionDelegate {
-    func sessionScreenChanged(_ session: TerminalSession) { terminal.screenChanged() }
+    func sessionScreenChanged(_ session: TerminalSession) { panes.first { $0.session === session }?.terminal.screenChanged() }
 
-    func sessionTitleChanged(_ session: TerminalSession) { window?.title = session.title.isEmpty ? "Mint" : session.title }
+    func sessionTitleChanged(_ session: TerminalSession) { if session === self.session { showTitle() } }
 
     func session(_ session: TerminalSession, asksToType text: String, because line: String) {
         // One question at a time, however often the line comes.
         guard let window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Type \"\(text)\" and Return?"
-        alert.informativeText = "A trigger matched this line: \(line)"
+        alert.informativeText = "A trigger matched this line\(panes.count == 1 ? "" : " in " + (panes.first { $0.session === session }?.terminal.place?() ?? "")): \(line)"
         alert.addButton(withTitle: "Type")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { session.type(text) } }
@@ -281,7 +472,9 @@ extension TerminalWindowController: TerminalSessionDelegate {
         // A shell that ends at once did not start properly: keep what it printed.
         if seconds < 1, status != 0 {
             session.speaker.say("The shell ended with status \(status)", interrupting: false)
-            window?.title = "Shell ended with status \(status)"
+            if session === self.session { window?.title = "Shell ended with status \(status)" }
+        } else if panes.count > 1 {
+            if let pane = panes.first(where: { $0.session === session }) { remove(pane) }
         } else {
             close()
         }

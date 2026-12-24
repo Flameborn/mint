@@ -233,7 +233,7 @@ enum Basil {
 extension TerminalWindowController {
     /// The action key: opens or goes to what the review cursor is on, or to the only thing in its line.
     func act() {
-        session.actionsAtReview { [weak self] in self?.act($0) }
+        session.actionsAtReview(inThisPane { $0.act($1) })
     }
 
     private static let noAnswer = "The server did not tell what is here"
@@ -267,7 +267,7 @@ extension TerminalWindowController {
     /// Everything that can be done here, always with the word and the line as text.
     func showActions() {
         // Without an answer from a server the words can still be used.
-        session.actionsAtReview { [weak self] in self?.showActions($0?.here, $0?.all ?? []) }
+        session.actionsAtReview(inThisPane { $0.showActions($1?.here, $1?.all ?? []) })
     }
 
     private func showActions(_ here: FoundAction?, _ all: [FoundAction]) {

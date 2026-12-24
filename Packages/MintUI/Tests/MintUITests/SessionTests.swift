@@ -28,6 +28,7 @@ final class LiveSession {
         BuiltinCommands.register(in: commands)
         window = try TerminalWindowController(settings: store, commands: commands, speaker: speaker, sounds: player,
                                               launch: ShellLaunch(shell: "/bin/zsh", folder: home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]), version: "0")
+        window.makeLaunch = { [home] in ShellLaunch(shell: "/bin/zsh", folder: $0 ?? home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]) }
         speaker.recorder = { [weak self] text, _ in self?.said.append(text) }
         player.recorder = { [weak self] in self?.sounds.append($0) }
         session.isActive = true
@@ -45,7 +46,7 @@ final class LiveSession {
     }
 
     func close() {
-        session.close()
+        window.close()
         try? FileManager.default.removeItem(at: home)
     }
 

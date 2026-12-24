@@ -20,6 +20,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Coloured lines can be read in another pitch: red highest, yellow a little higher (Settings, Reading).
 - Triggers can mark lines; M and Shift+M in the review layer go from one to the next.
 - Other apps can hand Mint a script (.command or .tool) to run in a new window. Downloaded scripts ask first.
+- Split a tab into panes with Cmd+D (right) and Cmd+Shift+D (below), and move between them with Cmd+Ctrl and the arrows. Mint says which pane you are in and what runs there. Cmd+W now closes the pane first; Cmd+Shift+W closes the whole tab.
 - The action key works on servers: it goes to folders there, opens a copy of files, and its menu can edit a file on the server or copy it to Downloads.
 - On servers you log in to with ssh, prompts, commands and exit statuses are told apart too, with zsh, bash and Fish 4. Nothing is installed there. It can be turned off in Settings, Terminal.
 - Commands that Mint types for you no longer say "blank" first.
@@ -27,8 +28,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Code reading (Cmd+Option+C, or D in the review layer) says all symbols, and how far lines are indented when that changes. It can be on for single programs, such as an editor.
 - Emoji can be read by name with repeated ones counted, or left out. Check marks, crosses and arrows are named, and the stars of spinners are not read.
 - Colours: themes for light and dark, among them two with high contrast, and colour files of iTerm2 (Settings, Look). Text that would be hard to see is drawn with a contrast of at least 4.5 to 1; you can choose more or none.
-- Mint can start with the windows and tabs of last time, in their folders (Settings, Terminal).
-- Lists of links and files (Cmd+Shift+L), of the tab's commands (Cmd+Shift+H) and of everything Mint can do (Cmd+Shift+P). Files that would run a program are shown in their folder, not opened.
+- Mint can start with the windows, tabs and panes of last time, in their folders (Settings, Terminal).
+- Lists of links and files (Cmd+Shift+L), of the pane's commands (Cmd+Shift+H) and of everything Mint can do (Cmd+Shift+P). Files that would run a program are shown in their folder, not opened.
 - Search in the scrollback (Cmd+F), and keys to the previous and next error or warning.
 - Sounds and words for events, triggers for lines that match, and settings for single programs, all in Settings.
 - "Tell me when" a command ends, prints a text or is quiet, in the Watch menu. Progress is told every ten percent, or by rising tones.
