@@ -55,7 +55,9 @@ To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Par
 - Cmd+Return and Cmd+Shift+Return stay as action keys outside the layer; O is free again. Cmd+B, and B in the layer, show the shell's folder in Basil. M and Shift+M go to marked lines.
 - Cmd+K for servers, as in Basil. Hosts come from .ssh/config only (Include is followed, Match and wildcards are left out); connecting runs ssh in a new tab. Names that ssh would take as options are refused.
 - ssh takes Mint's scripts along by default (a setting). Fish, zsh and bash get an `ssh` function unless the user has one. The scripts travel in the login command, so there is no second connection or password question. The greeting of the server is printed by Mint's script, because sshd leaves it out then; "Last login" is not shown.
-- Links and files in a server's output are still not looked up on this Mac, and going to a folder there is not offered yet.
+- The action key on servers asks over ssh's own connection: `mint-ssh` makes ssh open a control socket in a private folder of the tab, or links to the one the user's configuration names. Only names in the line the cursor is on are asked for, when the key is pressed.
+- A file on a server opens as a copy on this Mac, up to 100 MB, marked as downloaded so macOS checks it. Copies are in the temporary folder, which macOS empties by itself. Changes are not sent back; the menu has "Edit on the Server", with vi unless an editor in the terminal is set.
+- In the list of commands, ssh now stands before what ran on its server, as on the screen.
 - Code reading: Cmd+Option+C, D in the layer. The key holds for its tab; a program's rule turns it on by itself.
 - Emoji are left to the voice by default, which knows them in its own language; names are English.
 - Text gets a contrast of at least 4.5 to 1 by default, by making it lighter or darker. Text in exactly the background's colour stays hidden; lines, blocks and Powerline signs keep their colours.

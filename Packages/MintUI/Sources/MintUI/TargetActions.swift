@@ -37,7 +37,7 @@ enum TargetActions {
     private static func text(_ target: ActionTarget) -> String {
         switch target {
         case .address(let url): url.absoluteString
-        case .folder(let path), .file(let path, _): path
+        case .folder(let path), .file(let path, _), .serverFolder(let path), .serverFile(let path, _): path
         case .command(let text), .commit(let text): text
         }
     }
@@ -51,9 +51,12 @@ enum TargetActions {
             return LinkOpener.open(url)
         },
         TargetAction(id: "folder.go") { target, _ in
-            if case .folder = target { "Go There" } else { nil }
+            switch target {
+            case .folder, .serverFolder: "Go There"
+            default: nil
+            }
         } run: { target, window in
-            guard case .folder(let path) = target else { return "" }
+            let path = text(target)
             return window.session.run("cd " + ShellQuoting.escape(path)) ?? "Going to \((path as NSString).lastPathComponent)"
         },
         TargetAction(id: "file.line") { target, settings in
@@ -64,6 +67,17 @@ enum TargetActions {
             guard case .file(let path, _) = target else { return nil }
             return LinkOpener.runs(path) ? "Show in the Finder, Because It Would Run" : "Open"
         } run: { target, _ in path(target).map { LinkOpener.open(file: $0) } ?? "" },
+        TargetAction(id: "server.open") { target, settings in
+            guard case .serverFile(_, let line) = target else { return nil }
+            if let line, let name = Editors.name(settings) {
+                return settings.editor == Editors.inTerminal ? "Open Line \(line) in \(name) on the Server" : "Open a Copy at Line \(line) in \(name)"
+            }
+            return "Open a Copy"
+        } run: { target, window in
+            guard case .serverFile(let path, let line) = target else { return "" }
+            if line != nil, window.settingsValue.editor == Editors.inTerminal { return edit(.file(path: path, line: line), window) }
+            return ServerFiles.open(path, line: line, window)
+        },
         TargetAction(id: "command.type") { target, _ in
             if case .command = target { "Type Again, Without Running" } else { nil }
         } run: { type(text($0), $1) },
@@ -86,11 +100,25 @@ enum TargetActions {
             return ""
         },
         TargetAction(id: "file.go") { target, _ in
-            if case .file = target { "Go to Its Folder" } else { nil }
+            switch target {
+            case .file, .serverFile: "Go to Its Folder"
+            default: nil
+            }
         } run: { target, window in
             let folder = (text(target) as NSString).deletingLastPathComponent
             return window.session.run("cd " + ShellQuoting.escape(folder)) ?? "Going to \((folder as NSString).lastPathComponent)"
         },
+        TargetAction(id: "server.edit") { target, settings in
+            guard case .serverFile = target else { return nil }
+            return "Edit on the Server with \(settings.editor == Editors.inTerminal ? Editors.name(settings) ?? "vi" : "vi")"
+        } run: { target, window in
+            guard case .serverFile(let path, let line) = target else { return "" }
+            let own = window.settingsValue.editor == Editors.inTerminal ? window.settingsValue.editorCommand : ""
+            return window.session.run(Editors.command(own.isEmpty ? "vi +{line} {file}" : own, file: path, line: line)) ?? ""
+        },
+        TargetAction(id: "server.save") { target, _ in
+            if case .serverFile = target { "Copy to Downloads" } else { nil }
+        } run: { target, window in ServerFiles.save(text(target), window) },
         TargetAction(id: "path.basil") { target, _ in
             path(target) != nil && Basil.app != nil ? "Show in Basil" : nil
         } run: { target, window in
@@ -106,7 +134,7 @@ enum TargetActions {
         TargetAction(id: "text.type") { target, _ in
             switch target {
             case .command: nil
-            case .folder, .file: "Type the Path"
+            case .folder, .file, .serverFolder, .serverFile: "Type the Path"
             default: "Type It"
             }
         } run: { target, window in
@@ -114,7 +142,10 @@ enum TargetActions {
             type(ShellQuoting.escape(text(target)), window)
         },
         TargetAction(id: "text.copy") { target, _ in
-            path(target) != nil ? "Copy the Path" : "Copy"
+            switch target {
+            case .folder, .file, .serverFolder, .serverFile: "Copy the Path"
+            default: "Copy"
+            }
         } run: { target, window in
             window.copy(text(target), "Copied")
             return ""
@@ -137,6 +168,52 @@ enum TargetActions {
     }
 }
 
+/// Files of a server, brought to this Mac to be opened.
+@MainActor
+enum ServerFiles {
+    /// Larger files are only copied when asked for.
+    static let mostToOpen = 100_000_000
+
+    static func open(_ path: String, line: Int?, _ window: TerminalWindowController) -> String {
+        guard let channel = window.session.serverChannel else { return "The connection is over" }
+        let name = name(path), speaker = window.session.speaker, settings = window.settingsValue
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Mint copies/\(UUID().uuidString)")
+        Task {
+            guard let size = await channel.size(of: path) else { return speaker.say("\(name) cannot be read") }
+            guard size <= mostToOpen else { return speaker.say("\(name) has \(size / 1_000_000) megabytes. Copy it to Downloads from the menu") }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let file = folder.appendingPathComponent(name)
+            guard await channel.copy(path, to: file) else { return speaker.say("\(name) could not be copied") }
+            if line != nil, Editors.name(settings) != nil, settings.editor != Editors.inTerminal {
+                speaker.say(Editors.open(file.path, line: line, settings) ? "Opening a copy" : "The editor could not be started")
+            } else {
+                let answer = LinkOpener.open(file: file.path)
+                speaker.say(answer == "Opening" ? "Opening a copy" : answer)
+            }
+        }
+        return ""
+    }
+
+    static func save(_ path: String, _ window: TerminalWindowController, to downloads: URL = .downloadsDirectory) -> String {
+        guard let channel = window.session.serverChannel else { return "The connection is over" }
+        let name = name(path), speaker = window.session.speaker
+        // Nothing is replaced: "a.txt", "a 2.txt".
+        var file = downloads.appendingPathComponent(name), number = 2
+        while FileManager.default.fileExists(atPath: file.path) {
+            let base = (name as NSString).deletingPathExtension, type = (name as NSString).pathExtension
+            file = downloads.appendingPathComponent("\(base) \(number)" + (type.isEmpty ? "" : "." + type))
+            number += 1
+        }
+        Task { [file] in speaker.say(await channel.copy(path, to: file) ? "\(file.lastPathComponent) is in \(downloads.lastPathComponent)" : "\(name) could not be copied", interrupting: false) }
+        return "Copying \(name)"
+    }
+
+    private static func name(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent.filter { !$0.unicodeScalars.contains { $0.properties.generalCategory == .control } }
+        return name.isEmpty || name == "/" ? "file" : name
+    }
+}
+
 /// The file manager Basil, Mint's sister app.
 @MainActor
 enum Basil {
@@ -156,7 +233,13 @@ enum Basil {
 extension TerminalWindowController {
     /// The action key: opens or goes to what the review cursor is on, or to the only thing in its line.
     func act() {
-        let (here, all) = session.actionsAtReview()
+        session.actionsAtReview { [weak self] in self?.act($0) }
+    }
+
+    private static let noAnswer = "The server did not tell what is here"
+
+    private func act(_ found: (here: FoundAction?, all: [FoundAction])?) {
+        guard let (here, all) = found else { return session.speaker.say(Self.noAnswer) }
         if let target = here ?? (all.count == 1 ? all[0] : nil) { return perform(target) }
         guard !all.isEmpty else { return session.speaker.say("Nothing to open here") }
         // Several, and the cursor on none: ask, not guess.
@@ -183,7 +266,11 @@ extension TerminalWindowController {
 
     /// Everything that can be done here, always with the word and the line as text.
     func showActions() {
-        let (here, all) = session.actionsAtReview()
+        // Without an answer from a server the words can still be used.
+        session.actionsAtReview { [weak self] in self?.showActions($0?.here, $0?.all ?? []) }
+    }
+
+    private func showActions(_ here: FoundAction?, _ all: [FoundAction]) {
         var menu: [MenuEntry] = []
         if let target = here ?? (all.count == 1 ? all[0] : nil) { menu = entries(target) } else {
             menu = all.map { found in MenuEntry(label(found), children: entries(found)) }

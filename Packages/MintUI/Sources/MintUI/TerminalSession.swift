@@ -22,8 +22,9 @@ final class TerminalSession {
         var command: String
         var status: Int?
         var seconds: TimeInterval
-        /// Where it was started, when that is on this Mac.
+        /// Where it was started, when that is known: on this Mac, or on the server of the ssh with this number.
         var folder: String?
+        var server: pid_t?
     }
 
     let engine: TerminalEngine
@@ -62,9 +63,15 @@ final class TerminalSession {
     private var allSettings: MintSettings
     private var program: String
     private var triggers: TriggerSet
-    private var running: (command: String, start: Date, folder: String?)?
+    private var running: Running?
+    /// `server` is the ssh it ran in, for a command on a server; the folder is then one there.
+    private struct Running { var command: String, start: Date, folder: String?, server: pid_t? }
     /// The ssh that runs here, while its server's shell tells of its own commands.
-    private var connection: (command: String, start: Date, folder: String?)?
+    private var connection: Running?
+    private var historyBeforeServer = 0
+    /// Where the sockets of ssh connections of this tab are.
+    private let control = FileManager.default.temporaryDirectory.appendingPathComponent("mint-\(UUID().uuidString.prefix(8))")
+    private var channel: ServerChannel?
     /// The server's shell, when Mint's script told it.
     private var remoteShell: String?
     private var isOnServer: Bool { pty?.foregroundProgram == "ssh" }
@@ -115,7 +122,12 @@ final class TerminalSession {
     }
 
     func start(_ launch: ShellLaunch, columns: Int, rows: Int) throws {
-        let pty = try PseudoTerminal(executable: launch.executable, arguments: launch.arguments, environment: launch.environment,
+        var environment = launch.environment
+        if environment["MINT_SSH"] != nil {
+            try? FileManager.default.createDirectory(at: control, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            environment["MINT_CONTROL"] = control.path
+        }
+        let pty = try PseudoTerminal(executable: launch.executable, arguments: launch.arguments, environment: environment,
                                      folder: launch.folder, columns: columns, rows: rows)
         self.pty = pty
         pty.startReading(onOutput: { [weak self, engine] bytes in
@@ -163,6 +175,8 @@ final class TerminalSession {
         firstTimer?.invalidate()
         pty?.hangUp()
         pty = nil
+        channel = nil
+        try? FileManager.default.removeItem(at: control)
     }
 
     var foregroundProgram: String? { pty?.foregroundProgram }
@@ -176,12 +190,15 @@ final class TerminalSession {
 
     /// Where a new window of this one starts: the shell's folder, when it is on this Mac.
     var localFolder: String? {
-        guard let folder, let url = URL(string: folder), url.isFileURL || !folder.contains("://") else { return nil }
+        // A server can have the name of this Mac.
+        guard connection == nil, let folder, let url = URL(string: folder), url.isFileURL || !folder.contains("://") else { return nil }
         let host = url.host() ?? ""
         guard host.isEmpty || host == "localhost" || host == Self.hostName || host + ".local" == Self.hostName else { return nil }
         let path = url.path(percentEncoded: false)
         return FileManager.default.fileExists(atPath: path) ? path : nil
     }
+
+    private var serverFolder: String? { folder.flatMap(URL.init(string:))?.path(percentEncoded: false) }
 
     // MARK: Output
 
@@ -241,6 +258,7 @@ final class TerminalSession {
                 // Without a running command this is ssh itself, already in front.
                 if connection == nil, let ssh = running {
                     connection = ssh
+                    historyBeforeServer = history.count
                     running = nil
                 }
                 let sign = "mint-remote-shell "
@@ -249,13 +267,16 @@ final class TerminalSession {
                     break
                 }
             }
-            running = (command, Date(), localFolder)
+            let server = connection == nil ? nil : pty?.foregroundProcess
+            running = Running(command: command, start: Date(), folder: server == nil ? localFolder : serverFolder, server: server)
             progress = ProgressSteps()
         case .commandEnded(let status):
             // Shells also report an end without a command, after Return on an empty line.
+            var endedServer = false
             if let connection, !isOnServer {
                 // The connection is over; "exit" and what else ran on the server has no end of its own.
                 running = connection
+                endedServer = true
                 self.connection = nil
                 remoteShell = nil
             } else if let running, allSettings.setsUpServers, running.command.hasPrefix("ssh "), let status, ![0, 130, 255].contains(status),
@@ -264,10 +285,11 @@ final class TerminalSession {
                 tell("Mint", "If this server did not let you in, turn off commands on servers in Settings, Terminal, or type command ssh")
             }
             guard let running else { break }
-            lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start), folder: running.folder)
+            lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start), folder: running.folder, server: running.server)
             self.running = nil
             ended = (status, "", false)
-            commandEnded(lastCommand!)
+            // In the order of the screen: ssh stands before what ran on its server.
+            commandEnded(lastCommand!, at: endedServer ? min(historyBeforeServer, history.count) : history.count)
         }
     }
 
@@ -364,8 +386,8 @@ final class TerminalSession {
         if !NSApplication.shared.isActive { Notifier.post(title, text) }
     }
 
-    private func commandEnded(_ command: LastCommand) {
-        history.append(command)
+    private func commandEnded(_ command: LastCommand, at index: Int) {
+        history.insert(command, at: index)
         if history.count > 1000 { history.removeFirst() }
         feedback(command.status == 0 ? .success : .failure, command)
         if watchesEnd {
@@ -566,13 +588,37 @@ final class TerminalSession {
 
     /// What the action key has here. Names count from the folder the command ran in, not from where
     /// the shell is by now.
-    func actionsAtReview() -> (here: FoundAction?, all: [FoundAction]) {
+    /// On a server its disk is asked first; `found` gets nil when it did not answer.
+    func actionsAtReview(_ found: @escaping @MainActor (_ actions: (here: FoundAction?, all: [FoundAction])?) -> Void) {
         var commands = history
-        if let running { commands.append(LastCommand(command: running.command, status: nil, seconds: 0, folder: running.folder)) }
+        if let running { commands.append(LastCommand(command: running.command, status: nil, seconds: 0, folder: running.folder, server: running.server)) }
         let command = review.indexOfCommand(in: commands.map(\.command)).map { commands[$0] }
         // In a full-screen program there are no earlier commands to look at.
-        let owner = engine.isAlternateScreen ? commands.last : command
-        return review.actions(ActionFinder(command: owner?.command ?? "", folder: owner?.folder ?? localFolder, headers: review.headersAbove), command: command?.command)
+        let owner = engine.isAlternateScreen ? commands.last : command, headers = review.headersAbove
+        let isOnServer = owner?.server != nil || (owner == nil && connection != nil)
+        guard isOnServer else {
+            return found(review.actions(ActionFinder(command: owner?.command ?? "", folder: owner?.folder ?? localFolder, headers: headers), command: command?.command))
+        }
+        // Addresses and commands need no disk, and a connection that ended can no longer be asked.
+        let withoutDisk = { [review] in review.actions(ActionFinder(folders: [], isLocal: false), command: command?.command) }
+        guard let channel = serverChannel, owner == nil || owner?.server == channel.process else { return found(withoutDisk()) }
+        let place = review.position, folder = owner?.folder ?? serverFolder
+        Task {
+            let result = await channel.resolve { [review] home, isFolder in
+                review.actions(ActionFinder(command: owner?.command ?? "", folder: folder, headers: headers, serverHome: home, isFolder: isFolder), command: command?.command)
+            }
+            // Moved on meanwhile: the answer is about another place.
+            guard review.position == place, !hasEnded else { return }
+            if result == nil, let other = Optional(withoutDisk()), !other.all.isEmpty { return found(other) }
+            found(result)
+        }
+    }
+
+    /// To the server whose prompt or program is here.
+    var serverChannel: ServerChannel? {
+        guard connection != nil, let process = pty?.foregroundProcess else { return nil }
+        if channel?.process != process { channel = ServerChannel(process: process, folder: control) }
+        return channel
     }
 
     // MARK: Typing for the user. Each returns what stands in the way, or nil when it was done.

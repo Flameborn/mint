@@ -11,6 +11,17 @@ public enum ActionTarget: Equatable, Sendable {
     case command(String)
     /// A commit of the Git repository the command ran in.
     case commit(String)
+    /// On the server that ssh is connected to.
+    case serverFolder(String)
+    case serverFile(path: String, line: Int?)
+
+    var onServer: ActionTarget {
+        switch self {
+        case .folder(let path): .serverFolder(path)
+        case .file(let path, let line): .serverFile(path: path, line: line)
+        default: self
+        }
+    }
 }
 
 public struct FoundAction: Equatable, Sendable {
@@ -35,6 +46,8 @@ public struct ActionFinder {
     public var repository: String?
     /// False for output of another computer (ssh): its names mean nothing here.
     public var isLocal: Bool
+    /// The home folder on a server; nil for this Mac.
+    var serverHome: String?
     /// Nil when nothing is there, else whether it is a folder.
     var isFolder: (String) -> Bool?
 
@@ -45,10 +58,11 @@ public struct ActionFinder {
     nonisolated(unsafe) private static let hash = /^[0-9a-f]{7,40}$/
     private static let mostWords = 8
 
-    public init(folders: [String], repository: String? = nil, isLocal: Bool = true, isFolder: @escaping (String) -> Bool? = ActionFinder.onDisk) {
+    public init(folders: [String], repository: String? = nil, isLocal: Bool = true, serverHome: String? = nil, isFolder: @escaping (String) -> Bool? = ActionFinder.onDisk) {
         self.folders = folders
         self.repository = repository
         self.isLocal = isLocal
+        self.serverHome = serverHome
         self.isFolder = isFolder
     }
 
@@ -59,13 +73,14 @@ public struct ActionFinder {
 
     /// For the output of `command`, run in `folder`, in a line below `headers` (nearest first), such as
     /// the "src:" that `ls` writes over each of several folders.
-    public init(command: String, folder: String?, headers: [String], isFolder: @escaping (String) -> Bool? = ActionFinder.onDisk) {
+    /// With `serverHome` all of it is on a server, and `isFolder` has to know about its disk.
+    public init(command: String, folder: String?, headers: [String], serverHome: String? = nil, isFolder: @escaping (String) -> Bool? = ActionFinder.onDisk) {
         let words = Self.words(command)
         let program = words.first.map { ($0 as NSString).lastPathComponent } ?? ""
         let isLocal = !["ssh", "mosh", "et", "telnet", "sftp"].contains(program)
         var folders: [String] = [], repository: String?
         if isLocal, let folder {
-            func full(_ name: String) -> String { ActionFinder.path(name, in: folder) }
+            func full(_ name: String) -> String { ActionFinder.path(name, in: folder, serverHome) }
             for header in headers where header.count > 1 && header.hasSuffix(":") {
                 let path = full(String(header.dropLast()))
                 if isFolder(path) == true {
@@ -88,10 +103,19 @@ public struct ActionFinder {
             }
         }
         var seen = Set<String>()
-        self.init(folders: folders.filter { seen.insert($0).inserted }, repository: repository, isLocal: isLocal, isFolder: isFolder)
+        self.init(folders: folders.filter { seen.insert($0).inserted }, repository: repository, isLocal: isLocal, serverHome: serverHome, isFolder: isFolder)
     }
 
-    private static func path(_ name: String, in folder: String) -> String {
+    private static func path(_ name: String, in folder: String, _ serverHome: String?) -> String {
+        if let serverHome {
+            // Foundation would look at this Mac's folders.
+            let name = name == "~" ? serverHome : name.hasPrefix("~/") ? serverHome + name.dropFirst() : name
+            var parts: [Substring] = []
+            for part in (name.hasPrefix("/") ? name : folder + "/" + name).split(separator: "/") where part != "." {
+                if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+            }
+            return "/" + parts.joined(separator: "/")
+        }
         let name = (name as NSString).expandingTildeInPath
         return ((name.hasPrefix("/") ? name : (folder as NSString).appendingPathComponent(name)) as NSString).standardizingPath
     }
@@ -161,7 +185,11 @@ public struct ActionFinder {
             if let found { taken.append((words[index].lowerBound..<words[index + length - 1].upperBound, found)) }
             index += length
         }
-        return taken.sorted { $0.range.lowerBound < $1.range.lowerBound }.map(\.action)
+        return taken.sorted { $0.range.lowerBound < $1.range.lowerBound }.map { _, found in
+            var found = found
+            if serverHome != nil { found.target = found.target.onServer }
+            return found
+        }
     }
 
     private func target(_ whole: String, after: String) -> (text: String, offset: Int, target: ActionTarget)? {
@@ -200,11 +228,11 @@ public struct ActionFinder {
         if name.hasPrefix("a/") || name.hasPrefix("b/") { names.append(String(name.dropFirst(2))) }
         for name in names {
             if name.hasPrefix("/") || name.hasPrefix("~") {
-                let path = Self.path(name, in: "/")
+                let path = Self.path(name, in: "/", serverHome)
                 if path.hasPrefix("/"), let isFolder = isFolder(path) { return (path, isFolder) }
             } else {
                 for folder in folders {
-                    let path = Self.path(name, in: folder)
+                    let path = Self.path(name, in: folder, serverHome)
                     if let isFolder = isFolder(path) { return (path, isFolder) }
                 }
             }

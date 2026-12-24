@@ -45,6 +45,14 @@ struct ActionTests {
         #expect(find("Documents /etc/hosts http://x.org", "ssh box ls").all.map(\.target) == [.address(URL(string: "http://x.org")!)])
     }
 
+    @Test func pathsOfAServerAreNotThisMacs() {
+        let line = Array("~/x ../b ./src /private/tmp 1a2b3c4"), places = line.indices.map { ScreenPosition(row: 0, column: $0) }
+        let there: Set<String> = ["/home/me/x", "/srv/b", "/srv/a/src", "/private/tmp", "/srv/a/.git"]
+        let finder = ActionFinder(command: "ls", folder: "/srv/a", headers: [], serverHome: "/home/me") { there.contains($0) ? $0.hasSuffix("src") : nil }
+        #expect(finder.all(line, places, links: []).map(\.target) == [.serverFile(path: "/home/me/x", line: nil), .serverFile(path: "/srv/b", line: nil), .serverFolder("/srv/a/src"),
+                                                                      .serverFile(path: "/private/tmp", line: nil), .commit("1a2b3c4")])
+    }
+
     @Test func linesInFiles() {
         #expect(find("src/main.c:12:5: error: bad", "make").all.map(\.target) == [.file(path: "/p/src/main.c", line: 12)])
         #expect(find("src/main.c(7,2): warning", "tsc").all.map(\.target) == [.file(path: "/p/src/main.c", line: 7)])

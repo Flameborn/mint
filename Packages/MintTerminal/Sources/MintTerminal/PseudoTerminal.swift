@@ -108,9 +108,14 @@ public final class PseudoTerminal: @unchecked Sendable {
     }
 
     /// The program in the foreground, when it is not the shell itself.
-    public var foregroundProgram: String? {
+    /// The number of the process that leads the program in front; nil when that is the shell.
+    public var foregroundProcess: pid_t? {
         let group = tcgetpgrp(descriptor)
-        guard group > 0, group != processID else { return nil }
+        return group > 0 && group != processID ? group : nil
+    }
+
+    public var foregroundProgram: String? {
+        guard let group = foregroundProcess else { return nil }
         var name = [CChar](repeating: 0, count: 256)
         return proc_name(group, &name, UInt32(name.count)) > 0 ? String(decoding: name.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self) : nil
     }

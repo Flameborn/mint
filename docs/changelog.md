@@ -20,6 +20,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Coloured lines can be read in another pitch: red highest, yellow a little higher (Settings, Reading).
 - Triggers can mark lines; M and Shift+M in the review layer go from one to the next.
 - Other apps can hand Mint a script (.command or .tool) to run in a new window. Downloaded scripts ask first.
+- The action key works on servers: it goes to folders there, opens a copy of files, and its menu can edit a file on the server or copy it to Downloads.
 - On servers you log in to with ssh, prompts, commands and exit statuses are told apart too, with zsh, bash and Fish 4. Nothing is installed there. It can be turned off in Settings, Terminal.
 - Commands that Mint types for you no longer say "blank" first.
 - Cmd+K lists the servers in your .ssh/config and connects in a new tab or right here.

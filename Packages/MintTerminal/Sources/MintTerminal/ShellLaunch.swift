@@ -37,7 +37,7 @@ public struct ShellLaunch: Sendable, Equatable {
         var env = base
         // Left over from whatever started Mint; another terminal's values would mislead programs.
         for key in ["TERMINFO", "TERM_SESSION_ID", "ITERM_SESSION_ID", "ITERM_PROFILE", "KITTY_WINDOW_ID", "WEZTERM_PANE",
-                    "GHOSTTY_RESOURCES_DIR", "TMUX", "STY", "SHLVL", "OLDPWD", "__CFBundleIdentifier", "MINT_SSH", "MINT_REMOTE", "MINT_ZDOTDIR"] { env[key] = nil }
+                    "GHOSTTY_RESOURCES_DIR", "TMUX", "STY", "SHLVL", "OLDPWD", "__CFBundleIdentifier", "MINT_SSH", "MINT_CONTROL", "MINT_REMOTE", "MINT_ZDOTDIR"] { env[key] = nil }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
         env["TERM_PROGRAM"] = "Mint"

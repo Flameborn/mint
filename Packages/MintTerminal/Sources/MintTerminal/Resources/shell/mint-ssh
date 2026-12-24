@@ -30,9 +30,21 @@ for word in "$@"; do
 done
 [ -n "$host" ] || exec ssh "$@"
 # So can the configuration say.
-if ssh -G "$@" 2>/dev/null | grep -Ei '^(remotecommand|sessiontype|requesttty) ' |
+config=$(ssh -G "$@" 2>/dev/null)
+if printf '%s\n' "$config" | grep -Ei '^(remotecommand|sessiontype|requesttty) ' |
    grep -Eivq '^(remotecommand none|sessiontype default|requesttty (auto|true|yes|force))$'; then
     exec ssh "$@"
+fi
+
+# Mint asks the server what the names in its output are, over this same connection. The socket is
+# found by this process's number, which ssh takes over. A shared connection the user set up is used
+# as it is.
+if [ -d "$MINT_CONTROL" ]; then
+    own=$(printf '%s\n' "$config" | sed -n 's/^controlpath //p')
+    case "$own" in
+        ""|none) set -- -o ControlMaster=yes -o "ControlPath=$MINT_CONTROL/$$" "$@" ;;
+        *) ln -sf "$own" "$MINT_CONTROL/$$" ;;
+    esac
 fi
 
 code=$({

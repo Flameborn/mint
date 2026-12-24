@@ -136,6 +136,8 @@ Anywhere:
 
 When you log in with ssh in Fish, zsh or bash, Mint sends its shell scripts along, so prompts, commands, exit statuses and "read the output" work on the server as they do on your Mac. This works with zsh, bash and Fish 4 on the server; other shells start as usual. The scripts are temporary files that are deleted as the shell starts, and nothing is installed. ssh with a command, forwarding only or without a terminal stays as you typed it.
 
+The action key works there too. Mint asks the server what a name in the output is, over the connection you already have, so there is no second login. A folder is gone to in the shell. A file is copied to this Mac and the copy is opened; changes to it do not go back to the server. The menu can also edit the file on the server, copy it to Downloads, or type its path.
+
 Devices that have no real shell, such as routers, may refuse the login. Type `command ssh name` for those, or turn it off in Settings, Terminal. If you have made an ssh function or alias yourself, Mint leaves it alone.
 
 ## Contributing

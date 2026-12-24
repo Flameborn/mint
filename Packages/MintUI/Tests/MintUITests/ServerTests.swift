@@ -1,5 +1,6 @@
 import Foundation
 import MintCore
+import MintReader
 @testable import MintUI
 import Testing
 
@@ -100,11 +101,81 @@ struct ServerTests {
             #expect(!live.said.contains("blank"), "\(live.said)")
             try await live.wait("the last prompt") { session.isAtServerPrompt }
             #expect(session.run("exit 7") == nil)
-            try await live.wait("the end of the connection") { session.history.last?.command.hasPrefix("ssh ") == true }
-            #expect(session.history.last?.status == 7)
-            // Fish tells the end of "exit" too.
-            #expect(session.history.dropLast().map(\.command).dropFirst(2).allSatisfy { $0 == "exit 7" }, "\(session.history)")
+            try await live.wait("the end of the connection") { session.lastCommand?.command.hasPrefix("ssh ") == true }
+            #expect(session.lastCommand?.status == 7)
+            // In the order of the screen. Fish tells the end of "exit" too.
+            #expect(session.history.first?.command.hasPrefix("ssh ") == true && [3, 4].contains(session.history.count), "\(session.history)")
             #expect(session.currentShell == "zsh" && !session.isAtServerPrompt)
+        }
+    }
+
+    @Test(arguments: shells) func actionsOnAServer(_ shell: String) async throws {
+        let server = try await TestServer.start(shell: shell)
+        defer { server.stop() }
+        let files = FileManager.default, work = server.home.appendingPathComponent("work")
+        try files.createDirectory(at: work.appendingPathComponent("it's here/deep"), withIntermediateDirectories: true)
+        try files.createDirectory(at: server.folder.appendingPathComponent("downloads"), withIntermediateDirectories: true)
+        try "text on the server\n".write(to: work.appendingPathComponent("My Notes.txt"), atomically: true, encoding: .utf8)
+        try "code".write(to: work.appendingPathComponent("a.c"), atomically: true, encoding: .utf8)
+        try await LiveSession.run { live in
+            let session = live.session
+            @MainActor func find(_ command: String) async throws -> (here: FoundAction?, all: [FoundAction])? {
+                try await live.wait("a prompt") { session.isAtServerPrompt }
+                let count = session.history.count
+                #expect(session.run(command) == nil)
+                try await live.wait("the end of \(command)") { session.history.count == count + 1 && session.isAtServerPrompt }
+                session.review.reset()
+                _ = session.review.moveCommand(-1)
+                _ = session.review.moveLine(1)
+                var answer: (here: FoundAction?, all: [FoundAction])??
+                session.actionsAtReview { answer = .some($0) }
+                try await live.wait("an answer") { answer != nil }
+                return answer!
+            }
+            session.type("ssh -F \(server.config) web")
+            try await live.wait("the server", seconds: 15) { session.isAtServerPrompt }
+            let path = work.path
+            _ = try await find("cd ~/work")
+            #expect(try await find("echo My Notes.txt a.c:12: bad nothing")?.all.map(\.target) ==
+                [.serverFile(path: path + "/My Notes.txt", line: nil), .serverFile(path: path + "/a.c", line: 12)])
+            // Names in the folder the command was about, the home folder, and one with a quote in it.
+            #expect(try await find("ls \"it's here\"")?.here?.target == .serverFolder(path + "/it's here/deep"))
+            #expect(try await find("echo '~/work'")?.here?.target == .serverFolder(path))
+
+            // Copies, with the mark of a download.
+            #expect(ServerFiles.save(path + "/My Notes.txt", live.window, to: server.folder.appendingPathComponent("downloads")) == "Copying My Notes.txt")
+            try await live.wait("the copy") { live.said.contains("My Notes.txt is in downloads") }
+            _ = ServerFiles.save(path + "/My Notes.txt", live.window, to: server.folder.appendingPathComponent("downloads"))
+            try await live.wait("the second copy") { live.said.contains("My Notes 2.txt is in downloads") }
+            let copy = server.folder.appendingPathComponent("downloads/My Notes.txt")
+            #expect(try String(contentsOf: copy, encoding: .utf8) == "text on the server\n")
+            #expect(try copy.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil)
+            _ = ServerFiles.save(path + "/none", live.window, to: server.folder.appendingPathComponent("downloads"))
+            try await live.wait("the failure") { live.said.contains("none could not be copied") }
+            #expect(try files.contentsOfDirectory(atPath: server.folder.appendingPathComponent("downloads").path).count == 2)
+
+            var opened: [URL] = []
+            let opener = LinkOpener.opener
+            LinkOpener.opener = { opened.append($0); return true }
+            defer { LinkOpener.opener = opener }
+            _ = ServerFiles.open(path + "/a.c", line: nil, live.window)
+            try await live.wait("the open copy") { live.said.contains("Opening a copy") }
+            #expect(opened.first?.lastPathComponent == "a.c")
+
+            // The key goes to a folder.
+            _ = try await find("ls 'it'\\''s here'")
+            live.window.act()
+            try await live.wait("going there") { live.said.contains("Going to deep") }
+            try await live.wait("the end of cd") { session.history.last?.command.hasPrefix("cd ") == true && session.isAtServerPrompt }
+
+            // After the connection nothing of the server is looked up, neither there nor on this Mac.
+            try await live.wait("the last prompt") { session.isAtServerPrompt }
+            _ = try await find("echo /etc")
+            session.type("exit")
+            try await live.wait("the end of the connection") { session.lastCommand?.command.hasPrefix("ssh ") == true }
+            var last: (here: FoundAction?, all: [FoundAction])??
+            session.actionsAtReview { last = .some($0) }
+            #expect(last??.all.isEmpty == true, "\(String(describing: last))")
         }
     }
 
