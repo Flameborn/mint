@@ -9,7 +9,8 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 - **Speech of its own.** Mint reads with any voice installed in macOS; language, voice, rate, pitch and volume are settings. While VoiceOver runs you choose who reads the terminal, Mint's voice or VoiceOver, and can switch with Cmd+Option+V. Menus, dialogs and settings are always VoiceOver's.
 - **Colour tracking.** Many programs show the chosen item of a menu only by its colour. Mint compares colours before and after a key and reads the item that got the highlight.
 - **Fish.** Suggestions are announced with a sound and then the whole command, and are never confused with what you typed. Moving through the completions reads each one. zsh and bash work as well, with their integration loaded by Mint itself; your own configuration files are not changed.
-- **Exit status.** Failed commands say their status by themselves. Cmd+E reads the last command, its status and how long it took.
+- **Exit status.** Failed commands say their status by themselves, unless your prompt already shows it. Cmd+E reads the last command, its status and how long it took.
+- **Passwords.** Where a program hides what you type, each key says star. Secure keyboard entry, off by default, keeps other apps from seeing your keys, at password prompts or always.
 - **Review.** Read the screen and the whole scrollback by line, word, character, page or command without moving the cursor, with the numeric keypad or with a review layer for keyboards without one. Ask for the colours and style of a character, copy a part or the whole output of a command.
 - **A modern terminal.** The engine is libghostty-vt, the core of Ghostty: true colour, the Kitty keyboard protocol, wide characters, emoji, bracketed paste, notifications and links. Tabs are macOS window tabs.
 
@@ -63,21 +64,24 @@ The numeric keypad always reviews; Shift stands for the bigger step.
 | Shift+7, Shift+9 | top of the scrollback, bottom |
 | Shift+1, Shift+3 | start, end of the line |
 | Minus, Plus | page up, page down |
+| Shift+Minus, Shift+Plus | top, bottom of the screen |
 | Slash, Star | previous, next command |
 | 0, Dot | colours and style, position |
 | Equals | read on from here |
 | Enter, Shift+Enter | back to the cursor, start selecting |
 | Clear | review layer on or off |
 
-Without a keypad, Cmd+R turns the review layer on. Plain keys then review instead of going to the shell, and Escape turns it off:
+Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While it is on, these keys review; every other key still goes to the shell:
 
 | Review layer | Reads |
 |---|---|
-| U, I, O (or Up, Down) | previous, current, next line |
-| J, K, L (or Option+Left, Option+Right) | previous, current, next word |
-| M, Comma, Dot (or Left, Right) | previous, current, next character |
-| Page Up, Page Down, Home, End | page, start and end of the line |
-| Shift+U, Shift+O (or Cmd+Home, Cmd+End) | top, bottom |
+| Up, Down | previous, next line |
+| Left, Right | previous, next character |
+| Option+Left, Option+Right | previous, next word |
+| Home, End | start, end of the line |
+| Ctrl+Home, Ctrl+End | top, bottom of the screen the review cursor is on |
+| Page Up, Page Down | previous, next screen |
+| Ctrl+Page Up, Ctrl+Page Down | first, last screen: the top and the bottom of everything |
 | P, N | previous, next command |
 | A, W | colours and style, position |
 | S, T, G, F | exit status, output of the command, suggestion, read on |

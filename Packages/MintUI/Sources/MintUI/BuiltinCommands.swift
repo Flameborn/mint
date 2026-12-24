@@ -6,8 +6,8 @@ import MintReader
 ///
 /// The numeric keypad reviews all the time, laid out like in desktop screen readers: lines on
 /// 7 8 9, words on 4 5 6, characters on 1 2 3. Keyboards without one use the review layer, which
-/// is switched on with a key and then takes plain keys: tdsr's letters (U I O, J K L, M comma
-/// dot), arrows, Page Up and Page Down.
+/// is switched on with a key: arrows, Page Up, Page Down, Home and End then review, and a few letters
+/// ask for things (S for the exit status). Every other key still goes to the shell.
 @MainActor
 public enum BuiltinCommands {
     public static let menus = ["Shell", "Edit", "Review", "Speech"]
@@ -56,21 +56,29 @@ public enum BuiltinCommands {
                 $0.answer("Review off")
             }
         }
-        add("review.previousLine", "Previous Line", "Review", [pad("7")], review: [key("u"), KeyChord(.up)]) { $0.answer($0.session.review.moveLine(-1)) }
-        add("review.line", "Current Line", "Review", [pad("8")], review: [key("i")]) { $0.answer($0.session.review.line()) }
-        add("review.nextLine", "Next Line", "Review", [pad("9")], review: [key("o"), KeyChord(.down)]) { $0.answer($0.session.review.moveLine(1)) }
-        add("review.previousWord", "Previous Word", "Review", [pad("4")], review: [key("j"), KeyChord(.left, .option)]) { $0.answer($0.session.review.moveWord(-1)) }
-        add("review.word", "Current Word, Twice Spells", "Review", [pad("5")], review: [key("k")]) { $0.answer($0.session.review.word(spelled: $0.isRepeated)) }
-        add("review.nextWord", "Next Word", "Review", [pad("6")], review: [key("l"), KeyChord(.right, .option)]) { $0.answer($0.session.review.moveWord(1)) }
-        add("review.previousCharacter", "Previous Character", "Review", [pad("1")], review: [key("m"), KeyChord(.left)]) { $0.answer($0.session.review.moveCharacter(-1)) }
-        add("review.character", "Current Character, Twice Phonetic", "Review", [pad("2")], review: [key(",")]) { $0.answer($0.session.review.character(phonetic: $0.isRepeated)) }
-        add("review.nextCharacter", "Next Character", "Review", [pad("3")], review: [key("."), KeyChord(.right)]) { $0.answer($0.session.review.moveCharacter(1)) }
-        add("review.lineStart", "Start of Line", "Review", [pad("1", .shift)], review: [KeyChord(.home), key("m", .shift)]) { $0.answer($0.session.review.moveToLineStart()) }
-        add("review.lineEnd", "End of Line", "Review", [pad("3", .shift)], review: [KeyChord(.end), key(".", .shift)]) { $0.answer($0.session.review.moveToLineEnd()) }
+        add("review.previousLine", "Previous Line", "Review", [pad("7")], review: [KeyChord(.up)]) { $0.answer($0.session.review.moveLine(-1)) }
+        add("review.line", "Current Line", "Review", [pad("8")]) { $0.answer($0.session.review.line()) }
+        add("review.nextLine", "Next Line", "Review", [pad("9")], review: [KeyChord(.down)]) { $0.answer($0.session.review.moveLine(1)) }
+        add("review.previousWord", "Previous Word", "Review", [pad("4")], review: [KeyChord(.left, .option)]) { $0.answer($0.session.review.moveWord(-1)) }
+        add("review.word", "Current Word, Twice Spells", "Review", [pad("5")]) { $0.answer($0.session.review.word(spelled: $0.isRepeated)) }
+        add("review.nextWord", "Next Word", "Review", [pad("6")], review: [KeyChord(.right, .option)]) { $0.answer($0.session.review.moveWord(1)) }
+        add("review.previousCharacter", "Previous Character", "Review", [pad("1")], review: [KeyChord(.left)]) { $0.answer($0.session.review.moveCharacter(-1)) }
+        add("review.character", "Current Character, Twice Phonetic", "Review", [pad("2")]) { $0.answer($0.session.review.character(phonetic: $0.isRepeated)) }
+        add("review.nextCharacter", "Next Character", "Review", [pad("3")], review: [KeyChord(.right)]) { $0.answer($0.session.review.moveCharacter(1)) }
+        add("review.lineStart", "Start of Line", "Review", [pad("1", .shift)], review: [KeyChord(.home)]) { $0.answer($0.session.review.moveToLineStart()) }
+        add("review.lineEnd", "End of Line", "Review", [pad("3", .shift)], review: [KeyChord(.end)]) { $0.answer($0.session.review.moveToLineEnd()) }
         add("review.pageUp", "Page Up", "Review", [pad("-"), KeyChord(.pageUp, .shift)], review: [KeyChord(.pageUp)]) { $0.answer($0.session.review.movePage(-1)) }
         add("review.pageDown", "Page Down", "Review", [pad("+"), KeyChord(.pageDown, .shift)], review: [KeyChord(.pageDown)]) { $0.answer($0.session.review.movePage(1)) }
-        add("review.top", "Top of Scrollback", "Review", [pad("7", .shift), KeyChord(.home, .shift)], review: [KeyChord(.home, .command), key("u", .shift)]) { $0.answer($0.session.review.moveToTop()) }
-        add("review.bottom", "Bottom", "Review", [pad("9", .shift), KeyChord(.end, .shift)], review: [KeyChord(.end, .command), key("o", .shift)]) { $0.answer($0.session.review.moveToBottom()) }
+        add("review.top", "Top of Scrollback", "Review", [pad("7", .shift), KeyChord(.home, .shift)], review: [KeyChord(.pageUp, .control), KeyChord(.home, .command)]) { $0.answer($0.session.review.moveToTop()) }
+        add("review.bottom", "Bottom", "Review", [pad("9", .shift), KeyChord(.end, .shift)], review: [KeyChord(.pageDown, .control), KeyChord(.end, .command)]) { $0.answer($0.session.review.moveToBottom()) }
+        add("review.screenTop", "Top of Screen", "Review", [pad("-", .shift)], review: [KeyChord(.home, .control)]) {
+            $0.terminal.showReviewCursor()
+            $0.answer($0.session.review.moveInScreen(toEnd: false))
+        }
+        add("review.screenBottom", "Bottom of Screen", "Review", [pad("+", .shift)], review: [KeyChord(.end, .control)]) {
+            $0.terminal.showReviewCursor()
+            $0.answer($0.session.review.moveInScreen(toEnd: true))
+        }
         add("review.previousCommand", "Previous Command", "Review", [pad("/"), KeyChord(.up, .command)], review: [key("p")]) { $0.answer($0.session.review.moveCommand(-1)) }
         add("review.nextCommand", "Next Command", "Review", [pad("*"), KeyChord(.down, .command)], review: [key("n")]) { $0.answer($0.session.review.moveCommand(1)) }
         add("review.toCursor", "Back to the Cursor", "Review", [pad("enter")], review: [KeyChord(.enter)]) {

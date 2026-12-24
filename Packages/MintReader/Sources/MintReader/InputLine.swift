@@ -34,6 +34,13 @@ public struct InputLine: Equatable, Sendable {
         var end = cells.lastIndex { !$0.text.isEmpty && $0.content != .prompt }.map { $0 + 1 } ?? 0
         // Spaces the cursor has passed were typed; others are padding.
         while end > max(start, cursorCell), cells[end - 1].text == " " { end -= 1 }
+        // A right-hand prompt is marked as input too, but cells nothing was written to lie between.
+        if isMarked {
+            func isUnwritten(_ i: Int) -> Bool { cells[i].text.isEmpty && !cells[i].isWideTail }
+            var gap = max(start, cursorCell)
+            while gap + 1 < end, !(isUnwritten(gap) && isUnwritten(gap + 1)) { gap += 1 }
+            if gap + 1 < end { end = gap }
+        }
         // Before anything is typed, the input starts at the cursor, behind the prompt.
         end = max(end, min(cursorCell, cells.count))
         start = min(start, end)

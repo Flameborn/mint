@@ -26,6 +26,15 @@ final class MintUITests: XCTestCase {
         XCTFail("Never said \(text); said \(spoken(terminal))", file: file, line: line)
     }
 
+    @MainActor private func waitForText(_ terminal: XCUIElement, _ text: String) {
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline {
+            if (terminal.value as? String ?? "").contains(text) { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTFail("Never showed \(text): \(terminal.value ?? "")")
+    }
+
     /// Fails on any audit issue of the window but these: SwiftUI's own pop-up buttons report "Action
     /// is missing" though VoiceOver opens them; and contrast is measured on the screen's pixels, so
     /// what another window covers or a scroll view cuts off fails without reason.
@@ -73,6 +82,16 @@ final class MintUITests: XCTestCase {
         waitForSpeech(terminal, "echo unusual")
     }
 
+    @MainActor func testStatusInThePromptIsNotRepeated() throws {
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/fish"))
+        let terminal = launch(shell: "/opt/homebrew/bin/fish")
+        waitForSpeech(terminal, "greater")
+        app.typeText("false\n")
+        waitForSpeech(terminal, "left bracket 1 right bracket")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertFalse(spoken(terminal).contains { $0.hasPrefix("Exit status") }, "\(spoken(terminal))")
+    }
+
     @MainActor func testReviewLayer() throws {
         let terminal = launch()
         waitForSpeech(terminal, "percent")
@@ -80,14 +99,42 @@ final class MintUITests: XCTestCase {
         waitForSpeech(terminal, "first word")
         app.typeKey("r", modifierFlags: .command)
         waitForSpeech(terminal, "Review on")
-        app.typeKey("u", modifierFlags: [])
-        app.typeKey("l", modifierFlags: [])
-        app.typeKey("k", modifierFlags: [])
-        app.typeKey("k", modifierFlags: [])
-        waitForSpeech(terminal, "w, o, r, d")
+        app.typeKey(.home, modifierFlags: .control)
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.home, modifierFlags: [])
+        app.typeKey(.leftArrow, modifierFlags: [])
+        waitForSpeech(terminal, "Start, f")
+        // Letters without a review command still go to the shell.
+        app.typeText("ul")
+        waitForText(terminal, "% ul")
         app.typeKey(.escape, modifierFlags: [])
         waitForSpeech(terminal, "Review off")
-        XCTAssertFalse((terminal.value as? String ?? "").contains("% ul"), "Review keys reached the shell")
+    }
+
+    @MainActor func testPasswordsSayStar() throws {
+        let terminal = launch()
+        waitForSpeech(terminal, "percent")
+        // No digits: the test runner types them on the numeric keypad, which reviews.
+        app.typeText("stty -echo; read x; stty echo; echo done; false\n")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        app.typeText("xy\n")
+        waitForSpeech(terminal, "done")
+        waitForSpeech(terminal, "Exit status 1")
+        XCTAssertEqual(spoken(terminal).filter { $0 == "star" }.count, 2, "\(spoken(terminal))")
+    }
+
+    @MainActor func testShellPopUp() throws {
+        _ = launch()
+        app.typeKey(",", modifierFlags: .command)
+        let window = app.windows["settings"]
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        window.radioButtons["Terminal"].firstMatch.click()
+        let popUp = window.popUpButtons.matching(NSPredicate(format: "value BEGINSWITH 'Login shell'")).firstMatch
+        XCTAssertTrue(popUp.waitForExistence(timeout: 5))
+        popUp.click()
+        XCTAssertTrue(app.menuItems["/bin/zsh"].waitForExistence(timeout: 5))
+        app.menuItems["Custom"].click()
+        XCTAssertTrue(window.textFields["Path of the shell"].waitForExistence(timeout: 5), window.debugDescription)
     }
 
     @MainActor func testSettingsPassAccessibilityAudit() throws {

@@ -11,8 +11,6 @@ public final class ReviewCursor {
     /// Where a selection was started.
     private var anchor: TextMark?
     public var settings: MintSettings
-    /// A command the review stopped at the edge of the buffer for.
-    public enum Edge: String, Sendable { case top = "Top", bottom = "Bottom" }
 
     public init(engine: TerminalEngine, settings: MintSettings = MintSettings()) {
         self.engine = engine
@@ -73,6 +71,13 @@ public final class ReviewCursor {
 
     public func moveToBottom() -> String {
         move(to: ScreenPosition(row: lastRow, column: 0))
+        return line()
+    }
+
+    /// The first or last line with text of the screen the window shows.
+    public func moveInScreen(toEnd: Bool) -> String {
+        let visible = engine.visibleRows
+        move(to: ScreenPosition(row: toEnd ? min(visible.upperBound - 1, lastRow) : visible.lowerBound, column: 0))
         return line()
     }
 
@@ -142,8 +147,8 @@ public final class ReviewCursor {
         var column = here.column + delta
         while cells.indices.contains(column), cells[column].isWideTail { column += delta }
         let end = max(row(here.row).trimmedText.count, engine.cursor.row == here.row ? engine.cursor.column : 0)
-        if column < 0 { return "Start of line, " + character() }
-        if column > max(end, 0) || column >= cells.count { return "End of line, " + character() }
+        if column < 0 { return "Start, " + character() }
+        if column > max(end, 0) || column >= cells.count { return "End, " + character() }
         move(to: ScreenPosition(row: here.row, column: column))
         return character()
     }

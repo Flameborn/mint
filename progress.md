@@ -19,6 +19,11 @@ Not checked yet, because no test can hear it:
 - The engine is libghostty-vt, vendored; everything else is native Swift and must be fast and secure.
 - While VoiceOver runs, who reads the terminal can be chosen; Mint's voice is the default. A setting and a key switch.
 - Review keys are on the numeric keypad and always work. A review layer that is turned on and off serves keyboards without one, and the scrollback (Page Up, Page Down and so on). "We need a good design for this. The goal is to review."
+- The review layer uses arrows, Page Up, Page Down, Home and End, no letters for moving. Ctrl+Home and Ctrl+End go to the top and bottom of the review cursor's screen, Ctrl+Page Up and Ctrl+Page Down to the first and last screen. Letters that do not move (S, T, G, F, A, W, R, C, Q, P, N) stay. All other keys go to the shell without a word.
+- Edges are said short: Start, End, Top, Bottom.
+- The exit status is said by itself only for failures, and only when the prompt that was read does not include it. Successful commands make no sound.
+- The shell is chosen from a list of the registered shells, or Custom with a path.
+- Secure keyboard entry: off, at password prompts, or always. With character echo on, keys at password prompts say star.
 - Fish's suggestions: a sound, then the whole command with the suggestion. No list.
 - Tab completions: a virtual list ("1 of 3"), which takes the focus by itself after a pause. Up, Down, Return and Escape belong to it, letters and Space go to the shell. (Roadmap 0.2.)
 - First round: the working core. Triggers, sounds, links and the completion list come after feedback.
@@ -26,8 +31,13 @@ Not checked yet, because no test can hear it:
 
 ## Decided by Claude (change if wrong)
 
-- The review layer's design: Cmd+R or keypad Clear turns it on, Escape off. Its letters are tdsr's without Option, plus arrows, Page Up, Page Down, Home and End. All keys in `BuiltinCommands.swift`.
-- Typing puts the review cursor back to the program's cursor and scrolls down.
+- The review layer's design: Cmd+R or keypad Clear turns it on, Escape off. All keys are in `BuiltinCommands.swift`.
+- Typing puts the review cursor back to the program's cursor and scrolls down, but not while the review layer is on.
+- Ctrl+Page Down goes to the last line, not to the first line of the last screen. On the keypad, Shift+Minus and Shift+Plus are top and bottom of the screen.
+- Current line, word and character (with spelling) have no keys in the layer; they are on the keypad and can be given keys in Settings.
+- A number in the prompt counts as the exit status when it was not there after the last command that succeeded; signal names count too. A right-hand prompt is not read, so a status shown only there is said.
+- The login shell heads the shell list, because Homebrew's Fish is usually not in /etc/shells.
+- Secure keyboard entry is off by default.
 - Command+E for the exit status; failed commands say theirs by themselves, successful ones do not.
 - Any key stops speech; Control alone too. The answer to a key interrupts; output waits in line, and more than 500 waiting lines are skipped and counted.
 - Defaults: character echo, "some" symbols (punctuation left to the voice), suggestion after 0.5 s, 20 ms of quiet before reading, left Option is Alt, Menlo 14, 50,000 lines.
@@ -38,6 +48,4 @@ Not checked yet, because no test can hear it:
 
 ## Open questions
 
-- Secure keyboard entry (keeps other apps from seeing keys, but may disturb VoiceOver and other tools): offer it?
-- Should successful commands make a sound or say something?
-- Should the review layer let unknown keys through to the shell instead of saying "No review command"?
+- Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

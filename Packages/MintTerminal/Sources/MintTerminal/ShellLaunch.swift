@@ -19,6 +19,13 @@ public struct ShellLaunch: Sendable, Equatable {
         return String(cString: shell)
     }
 
+    /// The shells of /etc/shells that are there and can be run.
+    public static var registeredShells: [String] {
+        ((try? String(contentsOfFile: "/etc/shells", encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
     public init(shell: String = "", folder: String? = nil, version: String, scripts: URL? = ShellLaunch.bundledScripts,
                 base: [String: String] = ProcessInfo.processInfo.environment) {
         executable = shell.isEmpty ? Self.loginShell : shell

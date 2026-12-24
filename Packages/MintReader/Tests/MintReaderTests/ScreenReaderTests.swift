@@ -122,6 +122,15 @@ struct TypingTests {
         #expect(r.after(.other, "\u{1b}[4G\u{1b}[K") == ["blank"])
     }
 
+    @Test func rightPromptIsNotTyped() {
+        let r = Reading(prompt + "\u{1b}7\u{1b}[55Gst 1\u{1b}8")
+        #expect(r.after(.character, "a") == ["a"])
+        #expect(r.reader.typedText == "a")
+        #expect(r.after(.character, " ") == ["space"])
+        #expect(r.after(.left, "\u{8}") == ["space"])
+        #expect(r.after(.right, "\u{1b}[C") == ["end"])
+    }
+
     @Test func wordEcho() {
         var s = MintSettings()
         s.keyEcho = .words
@@ -201,6 +210,16 @@ struct ReviewTests {
         #expect(r.line() == "line 1 end")
         #expect(r.movePage(1) == "line 4 end")
         #expect(r.moveToBottom().hasPrefix("blank"))
+    }
+
+    @Test func movesInTheScreen() {
+        let e = TerminalEngine(columns: 40, rows: 5, scrollbackLines: 1000, version: "test")
+        e.process((1...20).map { "\($0)\r\n" }.joined() + "$ ")
+        let r = ReviewCursor(engine: e)
+        #expect(r.moveInScreen(toEnd: false) == "17")
+        e.scroll(.row(3))
+        #expect(r.moveInScreen(toEnd: true) == "8")
+        #expect(r.moveCharacter(-1) == "Start, 8")
     }
 
     @Test func commandsOutputAndCopying() {

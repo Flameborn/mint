@@ -33,13 +33,18 @@ final class TerminalSession {
     /// Reading of new output is paused (a key toggles it); answers to keys go on.
     var isQuiet = false
     /// The user looks at this session: only then it speaks.
-    var isActive = false
+    var isActive = false { didSet { updateSecureEntry() } }
+    /// The review layer is on: typing then leaves the review cursor and the view where they are.
+    var isReviewing = false
 
     private let reader: ScreenReader
     private var pty: PseudoTerminal?
     private var settings: MintSettings
     private var running: (command: String, start: Date)?
-    private var endedCommands: [Int?] = []
+    /// A finished command whose status waits for the prompt, which may show it.
+    private var ended: (status: Int?, prompt: String, promptIsDone: Bool)?
+    private var statusReading = ExitStatusReading()
+    private var statusTimer: Timer?
     private let started = Date()
     private var settleTimer: Timer?
     private var firstChange: Date?
@@ -72,7 +77,7 @@ final class TerminalSession {
             pty.write(reply)
             self?.received(events)
         }, onExit: { [weak self] status in
-            DispatchQueue.main.async { self?.ended(status) }
+            DispatchQueue.main.async { self?.shellEnded(status) }
         })
     }
 
@@ -80,6 +85,7 @@ final class TerminalSession {
         if settings.scrollbackLines != self.settings.scrollbackLines { engine.setScrollback(lines: settings.scrollbackLines) }
         engine.setAllowsClipboardWrite(settings.programsMaySetClipboard)
         self.settings = settings
+        updateSecureEntry()
         reader.settings = settings
         review.settings = settings
     }
@@ -87,6 +93,7 @@ final class TerminalSession {
     func close() {
         settleTimer?.invalidate()
         suggestionTimer?.invalidate()
+        statusTimer?.invalidate()
         pty?.hangUp()
         pty = nil
     }
@@ -148,14 +155,15 @@ final class TerminalSession {
         case .clipboardWrite(let text):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-        case .promptStarted, .inputStarted: break
+        case .promptStarted: break
+        case .inputStarted: ended?.promptIsDone = true
         case .commandStarted(let command): running = (command, Date())
         case .commandEnded(let status):
             // Shells also report an end without a command, after Return on an empty line.
             guard let running else { break }
             lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start))
             self.running = nil
-            endedCommands.append(status)
+            ended = (status, "", false)
         }
     }
 
@@ -163,12 +171,12 @@ final class TerminalSession {
         settleTimer = nil
         firstChange = nil
         var spoken = reader.update()
-        if settings.speaksFailures, let status = endedCommands.compactMap({ $0 }).last, status != 0 {
+        if let status = statusMessage(prompt: spoken.filter { $0.kind == .prompt }.map(\.text).joined(separator: " ")) {
             // After the output, before the new prompt.
             let index = spoken.lastIndex { $0.kind != .prompt }.map { $0 + 1 } ?? 0
-            spoken.insert(Spoken("Exit status \(status)", .prompt), at: index)
+            spoken.insert(Spoken(status, .prompt), at: index)
         }
-        endedCommands = []
+        updateSecureEntry()
         watchSuggestion()
         guard isActive else { return }
         let text = SpokenText(settings)
@@ -179,6 +187,30 @@ final class TerminalSession {
             let lines = spoken.map { text.line($0.text) }.filter { !$0.isEmpty }
             if !lines.isEmpty { speaker.say(lines: lines, interrupting: false) }
         }
+    }
+
+    /// The exit status, once the whole prompt was read and did not say it.
+    private func statusMessage(prompt: String) -> String? {
+        statusTimer?.invalidate()
+        guard var ended else {
+            if !prompt.isEmpty { _ = statusReading.message(status: nil, prompt: prompt) }
+            return nil
+        }
+        ended.prompt += (ended.prompt.isEmpty ? "" : " ") + prompt
+        guard ended.promptIsDone else {
+            self.ended = ended
+            // Without a prompt it is said anyway.
+            statusTimer = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.ended?.promptIsDone = true
+                    self?.read()
+                }
+            }
+            return nil
+        }
+        self.ended = nil
+        let message = statusReading.message(status: ended.status, prompt: ended.prompt)
+        return settings.speaksFailures ? message : nil
     }
 
     // MARK: Suggestions
@@ -213,7 +245,12 @@ final class TerminalSession {
     func send(_ key: TerminalKey, kind: KeyKind) {
         let bytes = engine.encode(key, optionAsAlt: settings.optionAsAlt)
         guard !bytes.isEmpty else { return }
-        if !key.isRelease { prepareForInput(kind) }
+        if !key.isRelease {
+            prepareForInput(kind)
+            updateSecureEntry()
+            // Nothing appears on the screen for a password.
+            if kind == .character, settings.keyEcho.speaksCharacters, isReadingPassword { speaker.say("star") }
+        }
         pty?.write(bytes)
     }
 
@@ -225,9 +262,22 @@ final class TerminalSession {
     private func prepareForInput(_ kind: KeyKind) {
         suggestionTimer?.invalidate()
         if settings.keysStopSpeech { speaker.stop() }
-        review.reset()
-        engine.scroll(.bottom)
+        if !isReviewing {
+            review.reset()
+            engine.scroll(.bottom)
+        }
         reader.keyPressed(kind)
+    }
+
+    private var isReadingPassword: Bool { !hasEnded && pty?.isReadingPassword == true }
+
+    private func updateSecureEntry() {
+        let wanted = switch settings.secureKeyboardEntry {
+        case .off: false
+        case .passwords: isActive && isReadingPassword
+        case .always: isActive
+        }
+        SecureInput.set(wanted, for: self)
     }
 
     func focusChanged(_ focused: Bool) {
@@ -241,7 +291,7 @@ final class TerminalSession {
         pty?.write(reply)
     }
 
-    private func ended(_ status: Int) {
+    private func shellEnded(_ status: Int) {
         guard !hasEnded else { return }
         hasEnded = true
         collect()

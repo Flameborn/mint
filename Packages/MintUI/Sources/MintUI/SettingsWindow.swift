@@ -1,6 +1,7 @@
 import AppKit
 import MintCore
 import MintSpeech
+import MintTerminal
 import SwiftUI
 
 /// The settings: tabs of standard controls. Every change applies at once and is saved.
@@ -75,6 +76,21 @@ private struct Level: View {
     }
 }
 
+/// A text field that has its name for VoiceOver too; a form shows the name only beside it.
+private struct Field<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        LabeledContent { content.labelsHidden().accessibilityLabel(title) } label: { ControlLabel(title) }
+    }
+}
+
 private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) percent" }
 private func milliseconds(_ value: Double) -> String { "\(Int((value * 1000).rounded())) ms" }
 
@@ -126,7 +142,7 @@ struct ReadingSettingsView: View {
         Form {
             Section("Output") {
                 Switch("Read new output", $store.value.speaksOutput)
-                Switch("Say the exit status of commands that fail", $store.value.speaksFailures)
+                Switch("Say the exit status of failed commands when the prompt does not", $store.value.speaksFailures)
                 Switch("Follow the highlighted item of menus and lists", $store.value.tracksHighlight)
             }
             Section("Typing") {
@@ -159,22 +175,50 @@ struct ReadingSettingsView: View {
 }
 
 struct TerminalSettingsView: View {
+    private enum Shell: Hashable {
+        /// Empty for the login shell.
+        case path(String)
+        case custom
+    }
+
     @Bindable var store: SettingsStore
+    @State private var isCustomShell: Bool
+    private let shells = ShellLaunch.registeredShells
+
+    init(store: SettingsStore) {
+        self.store = store
+        let shell = store.value.shell
+        _isCustomShell = State(initialValue: !shell.isEmpty && !ShellLaunch.registeredShells.contains(shell))
+    }
+
     private let fonts = (NSFontManager.shared.availableFontNames(with: .fixedPitchFontMask) ?? []).filter { !$0.hasPrefix(".") }
 
     var body: some View {
         Form {
             Section("Shell") {
-                TextField("Shell", text: $store.value.shell, prompt: Text("Your login shell"))
-                Text("The full path, such as /opt/homebrew/bin/fish. New windows use it.").foregroundStyle(Color.primary.opacity(0.85))
+                Picker("Shell", selection: Binding(get: { isCustomShell ? Shell.custom : .path(store.value.shell) }, set: {
+                    // Custom starts from the shell in use, to be changed.
+                    isCustomShell = $0 == .custom
+                    if case .path(let path) = $0 { store.value.shell = path }
+                })) {
+                    Text("Login shell, \(ShellLaunch.loginShell)").tag(Shell.path(""))
+                    ForEach(shells, id: \.self) { Text($0).tag(Shell.path($0)) }
+                    Text("Custom").tag(Shell.custom)
+                }
+                if isCustomShell {
+                    Field("Path of the shell") { TextField("", text: $store.value.shell, prompt: Text("/opt/homebrew/bin/fish")) }
+                }
+                Text(isCustomShell ? "The full path. New windows use it." : "New windows use it.").foregroundStyle(Color.primary.opacity(0.85))
                 Picker("Option key", selection: $store.value.optionAsAlt) {
                     Text("Left is Alt, right types characters").tag(OptionAsAlt.left)
                     Text("Right is Alt, left types characters").tag(OptionAsAlt.right)
                     Text("Both are Alt").tag(OptionAsAlt.both)
                     Text("Both type characters").tag(OptionAsAlt.none)
                 }
-                TextField("Lines of scrollback", value: Binding(get: { store.value.scrollbackLines },
-                                                                 set: { store.value.scrollbackLines = $0.clamped(to: 0...10_000_000) }), format: .number)
+                Field("Lines of scrollback") {
+                    TextField("", value: Binding(get: { store.value.scrollbackLines },
+                                                 set: { store.value.scrollbackLines = $0.clamped(to: 0...10_000_000) }), format: .number)
+                }
             }
             Section("Text") {
                 Picker("Font", selection: $store.value.fontName) {
@@ -184,6 +228,13 @@ struct TerminalSettingsView: View {
                 Level(title: "Size", value: $store.value.fontSize, range: 8...48, step: 1) { "\(Int($0)) points" }
             }
             Section("Security") {
+                Picker("Secure keyboard entry", selection: $store.value.secureKeyboardEntry) {
+                    Text("Off").tag(SecureKeyboardEntry.off)
+                    Text("At password prompts").tag(SecureKeyboardEntry.passwords)
+                    Text("Always").tag(SecureKeyboardEntry.always)
+                }
+                Text("Keeps other apps from seeing what you type while a terminal is in front. Global keys of other apps may not work meanwhile.")
+                    .foregroundStyle(Color.primary.opacity(0.85))
                 Switch("Programs may put text on the clipboard", $store.value.programsMaySetClipboard)
                 Switch("Ask before pasting text that can run commands", $store.value.warnsOnUnsafePaste)
             }

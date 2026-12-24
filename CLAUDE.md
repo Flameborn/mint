@@ -59,6 +59,7 @@ One SwiftPM package per module, each depending only on those above it:
 Prompts, input and output are told apart cell by cell (`ScreenContent`) from the OSC 133 marks that shells send. Fish sends them itself; Mint loads its scripts for zsh (`ZDOTDIR`) and bash (`--rcfile`), then the user's own files. Every feature must also work without marks (`InputLine` then uses the whole line).
 
 - A Fish suggestion is `.input` text behind the cursor in the suggestion's colour. Moving left keeps it, so it is told apart by its style, not its place. `ScreenReader` learns unusual colours from what appears behind the cursor after typing.
+- Fish marks a right-hand prompt as `.input` too; `InputLine` cuts it off at the unwritten cells before it.
 - Fish's completion list is `.input` too, below the command line; the chosen item is inverse.
 - `mint_spawn` in C starts the shell: `posix_spawn` alone gives it no controlling terminal, and Fish then refuses to start.
 
@@ -71,8 +72,8 @@ Prompts, input and output are told apart cell by cell (`ScreenContent`) from the
 
 ### Security
 
-Output is untrusted. The engine is built with ReleaseSafe checks; reading the clipboard (OSC 52) is never answered; unsafe pastes ask first; shells get a cleaned environment and no inherited file descriptors.
+Secure event input counts per process and affects the whole Mac: only `SecureInput` may switch it. Output is untrusted. The engine is built with ReleaseSafe checks; reading the clipboard (OSC 52) is never answered; unsafe pastes ask first; shells get a cleaned environment and no inherited file descriptors.
 
 ### UI tests
 
-`-MintUITest <shell>` (Debug only) gives the app its own settings and home folder, and records speech instead of speaking it. Tests read the record from the terminal's placeholder value.
+`-MintUITest <shell>` (Debug only) gives the app its own settings and home folder, and records speech instead of speaking it. Tests read the record from the terminal's placeholder value. The runner types digits and "=" as keypad keys, which review: leave them out of typed text.

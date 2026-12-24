@@ -21,6 +21,11 @@ public enum OptionAsAlt: String, Codable, Sendable, CaseIterable {
     case none, left, right, both
 }
 
+/// When other apps are kept from seeing the keys typed in Mint (macOS's secure event input).
+public enum SecureKeyboardEntry: String, Codable, Sendable, CaseIterable {
+    case off, passwords, always
+}
+
 public struct VoiceSettings: Codable, Sendable, Equatable {
     /// An AVSpeechSynthesisVoice identifier; nil is the system's voice for `language`.
     public var identifier: String?
@@ -77,6 +82,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var optionAsAlt: OptionAsAlt = .left
     public var programsMaySetClipboard = true
     public var warnsOnUnsafePaste = true
+    public var secureKeyboardEntry: SecureKeyboardEntry = .off
     // Keys
     public var keyBindings: [KeyBindingOverride] = []
 
@@ -110,6 +116,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.optionAsAlt, \.optionAsAlt, &s)
         read(.programsMaySetClipboard, \.programsMaySetClipboard, &s)
         read(.warnsOnUnsafePaste, \.warnsOnUnsafePaste, &s)
+        read(.secureKeyboardEntry, \.secureKeyboardEntry, &s)
         read(.keyBindings, \.keyBindings, &s)
         s.suggestionDelay = s.suggestionDelay.clamped(to: 0.1...5)
         s.cursorDelay = s.cursorDelay.clamped(to: 0.005...0.5)

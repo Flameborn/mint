@@ -80,6 +80,11 @@ struct ShellTests {
         #expect(run.status == 0)
     }
 
+    @Test func listsRegisteredShells() {
+        #expect(ShellLaunch.registeredShells.contains("/bin/zsh"))
+        #expect(ShellLaunch.registeredShells.allSatisfy { $0.hasPrefix("/") })
+    }
+
     @Test func zshAndBashReadTheUsersFiles() async throws {
         let zsh = try ShellRun("/bin/zsh", files: [".zshenv": "A=env", ".zprofile": "B=profile", ".zshrc": "C=rc; PS1='mine> '"])
         try await zsh.wait("zsh's prompt") { zsh.screen.contains("mine>") }

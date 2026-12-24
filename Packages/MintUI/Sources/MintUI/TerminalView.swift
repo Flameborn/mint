@@ -10,8 +10,13 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     let session: TerminalSession
     /// Runs the command of a key; false when the key belongs to the shell.
     var runCommand: ((KeyChord) -> Bool)?
-    /// The review layer keeps plain keys from the shell.
-    var isReviewing = false { didSet { needsDisplay = true } }
+    /// The review layer takes its own plain keys; all others go to the shell.
+    var isReviewing = false {
+        didSet {
+            session.isReviewing = isReviewing
+            needsDisplay = true
+        }
+    }
     /// Set only by UI tests.
     var spokenLog: String?
     private(set) var columns = 80, rows = 24
@@ -284,11 +289,6 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     override func keyDown(with event: NSEvent) {
         let chord = KeyChord(event: event)
         if markedText.isEmpty, let chord, runCommand?(chord) == true { return }
-        // While reviewing, only Ctrl keys reach the shell.
-        if isReviewing, !event.modifierFlags.contains(.control) {
-            session.speaker.say("No review command")
-            return
-        }
         NSCursor.setHiddenUntilMouseMoves(true)
 
         let flags = event.modifierFlags
