@@ -7,7 +7,7 @@ import MintReader
 /// The numeric keypad reviews all the time, laid out like in desktop screen readers: lines on
 /// 7 8 9, words on 4 5 6, characters on 1 2 3. Keyboards without one use the review layer, which
 /// is switched on with a key: arrows, Page Up, Page Down, Home and End then review, and a few letters
-/// ask for things (S for the exit status). Every other key still goes to the shell.
+/// ask for things (S for the exit status). No other key does anything.
 @MainActor
 public enum BuiltinCommands {
     public static let menus = ["Shell", "Edit", "Review", "Speech"]

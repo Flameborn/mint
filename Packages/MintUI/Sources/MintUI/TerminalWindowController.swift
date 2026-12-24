@@ -23,7 +23,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, launch: ShellLaunch, version: String) throws {
         self.settings = settings
         self.commands = commands
-        session = TerminalSession(settings: settings.value, speaker: speaker, columns: 80, rows: 24, version: version)
+        session = TerminalSession(settings: settings.value, speaker: speaker, columns: 80, rows: 24, version: version, shell: launch.executable)
         terminal = TerminalView(session: session, settings: settings.value)
         let window = NSWindow(contentRect: terminal.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Mint"
@@ -37,6 +37,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         window.center()
         session.delegate = self
         terminal.runCommand = { [weak self] in self?.run($0) ?? false }
+        terminal.isReviewKey = { [commands] in commands.command(for: $0, reviewing: false) != nil }
         try session.start(launch, columns: terminal.columns, rows: terminal.rows)
     }
 

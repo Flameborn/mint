@@ -82,6 +82,28 @@ final class MintUITests: XCTestCase {
         waitForSpeech(terminal, "echo unusual")
     }
 
+    @MainActor func testCompletionList() throws {
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/fish"))
+        let terminal = launch(shell: "/opt/homebrew/bin/fish")
+        waitForSpeech(terminal, "greater")
+        app.typeText("git sta\t")
+        waitForSpeech(terminal, "git stash, Stash away changes, 1 of 2")
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitForSpeech(terminal, "git status, Show the working tree status, 2 of 2")
+        app.typeKey(.escape, modifierFlags: [])
+        waitForSpeech(terminal, "Closed")
+        waitForText(terminal, "> git sta\n")
+        app.typeText("\t")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        app.typeKey(.downArrow, modifierFlags: [])
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        app.typeKey(.return, modifierFlags: [])
+        // Taken, not run.
+        waitForText(terminal, "> git status")
+        XCTAssertFalse((terminal.value as? String ?? "").contains("fatal"))
+        XCTAssertEqual(spoken(terminal).last, "git status")
+    }
+
     @MainActor func testStatusInThePromptIsNotRepeated() throws {
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/fish"))
         let terminal = launch(shell: "/opt/homebrew/bin/fish")
@@ -104,11 +126,11 @@ final class MintUITests: XCTestCase {
         app.typeKey(.home, modifierFlags: [])
         app.typeKey(.leftArrow, modifierFlags: [])
         waitForSpeech(terminal, "Start, f")
-        // Letters without a review command still go to the shell.
+        // Letters without a review command do nothing, not even in the shell.
         app.typeText("ul")
-        waitForText(terminal, "% ul")
         app.typeKey(.escape, modifierFlags: [])
         waitForSpeech(terminal, "Review off")
+        XCTAssertFalse((terminal.value as? String ?? "").contains("% ul"), "Review keys reached the shell")
     }
 
     @MainActor func testPasswordsSayStar() throws {

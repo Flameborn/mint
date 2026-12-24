@@ -59,8 +59,20 @@ final class TerminalSession {
     }
     private let inbox = Mutex(Inbox())
 
-    init(settings: MintSettings, speaker: Speaker, columns: Int, rows: Int, version: String) {
+    // Tab completions
+    private var tabPressed = false
+    private var completionTimer: Timer?
+    /// The list that has the arrow keys, and the place in it. Fish keeps its own selection, which
+    /// follows; it has none until the first move, so that typing on continues what was typed.
+    private var completions: (list: CompletionList, index: Int, typed: String, shellHasSelection: Bool)?
+    private let shellName: String
+    /// Mint has said what this redraw shows.
+    private var quietUntil = Date.distantPast
+    private var completesInShell: Bool { shellName == "fish" }
+
+    init(settings: MintSettings, speaker: Speaker, columns: Int, rows: Int, version: String, shell: String = "") {
         self.settings = settings
+        shellName = (shell as NSString).lastPathComponent
         self.speaker = speaker
         engine = TerminalEngine(columns: columns, rows: rows, scrollbackLines: settings.scrollbackLines, version: "Mint \(version)")
         engine.setAllowsClipboardWrite(settings.programsMaySetClipboard)
@@ -94,6 +106,7 @@ final class TerminalSession {
         settleTimer?.invalidate()
         suggestionTimer?.invalidate()
         statusTimer?.invalidate()
+        completionTimer?.invalidate()
         pty?.hangUp()
         pty = nil
     }
@@ -177,6 +190,8 @@ final class TerminalSession {
             spoken.insert(Spoken(status, .prompt), at: index)
         }
         updateSecureEntry()
+        if Date() < quietUntil { spoken.removeAll { $0.kind == .reply } }
+        watchCompletions(&spoken)
         watchSuggestion()
         guard isActive else { return }
         let text = SpokenText(settings)
@@ -213,6 +228,128 @@ final class TerminalSession {
         return settings.speaksFailures ? message : nil
     }
 
+    // MARK: Completions
+
+    private func watchCompletions(_ spoken: inout [Spoken]) {
+        guard settings.usesCompletionList, let list = CompletionList(reader.screen, reader.line), list.items.count > 1 || completions != nil else {
+            completions = nil
+            return
+        }
+        if list.isHistory {
+            // Typing narrows the matches down; the one that Return would take is read after a pause.
+            completions = nil
+            if spoken.isEmpty || spoken.first?.kind == .reply { schedule { $0.announceHistoryMatch() } }
+            return
+        }
+        if var open = completions {
+            guard completesInShell else { return }
+            // Fish moved its selection: read where it went.
+            guard let index = list.selectedIndex, open.shellHasSelection else { return }
+            open.list = list
+            open.index = index
+            completions = open
+            spoken = [Spoken(completionText, .reply)]
+        } else if tabPressed {
+            spoken = []
+            schedule { $0.openCompletions() }
+        }
+    }
+
+    private func schedule(_ action: @escaping @MainActor (TerminalSession) -> Void) {
+        completionTimer?.invalidate()
+        completionTimer = .scheduledTimer(withTimeInterval: settings.completionDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { action(self) } }
+        }
+    }
+
+    private func openCompletions() {
+        tabPressed = false
+        guard isActive, let list = CompletionList(reader.screen, reader.line) else { return }
+        completions = (list, list.selectedIndex ?? 0, reader.typedText, list.selectedIndex != nil)
+        speaker.say(completionText)
+    }
+
+    private func announceHistoryMatch() {
+        guard isActive, let list = CompletionList(reader.screen, reader.line), list.isHistory else { return }
+        speaker.say(list.items.first(where: \.isSelected).map { SpokenText(settings).line($0.text) } ?? "No match", interrupting: false)
+    }
+
+    /// "git status, Show the working tree status, 2 of 3".
+    private var completionText: String {
+        guard let open = completions else { return "" }
+        let list = open.list, within = open.index - list.firstIndex
+        guard list.items.indices.contains(within) else { return "" }
+        let item = list.items[within]
+        let command = open.shellHasSelection ? reader.typedText : CompletionList.command(open.typed, with: item.text)
+        return [SpokenText(settings).line(command), item.description, "\(open.index + 1) of \(list.totalIsExact ? "" : "about ")\(list.total)"]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Up, Down, Tab, Return and Escape belong to the open list. Anything else closes it and goes
+    /// to the shell, which then continues with what was typed.
+    func completionKey(_ chord: KeyChord) -> Bool {
+        guard var open = completions else { return false }
+        if settings.keysStopSpeech { speaker.stop() }
+        let delta: Int
+        switch chord {
+        case KeyChord(.down), KeyChord(.tab): delta = 1
+        case KeyChord(.up), KeyChord(.tab, .shift): delta = -1
+        case KeyChord(.enter):
+            completions = nil
+            quietUntil = Date().addingTimeInterval(0.4)
+            let item = open.list.items[open.index - open.list.firstIndex].text
+            speaker.say(SpokenText(settings).line(open.shellHasSelection ? reader.typedText : CompletionList.command(open.typed, with: item)))
+            if completesInShell {
+                // Return takes the selected item without running the command.
+                press((open.shellHasSelection ? [] : [(.tab, false)]) + [(.enter, false)])
+            } else {
+                insert(CompletionList.typed(item, isEscaped: shellName == "zsh"), into: open.typed)
+            }
+            return true
+        case KeyChord(.escape):
+            completions = nil
+            quietUntil = Date().addingTimeInterval(0.4)
+            if completesInShell { press([(.escape, false)]) }
+            speaker.say("Closed")
+            return true
+        default:
+            completions = nil
+            // Fish has put the item in the command: back to what was typed, then the key.
+            if completesInShell, open.shellHasSelection, KeyKind(chord) == .character || KeyKind(chord) == .backspace {
+                press([(.escape, false)])
+            }
+            return false
+        }
+        if completesInShell {
+            // The first Tab selects the item that was already read.
+            let steps = !open.shellHasSelection && delta > 0 ? 2 : 1
+            press(Array(repeating: (.tab, delta < 0), count: steps))
+            open.shellHasSelection = true
+            completions = open
+            reader.keyPressed(.tab)
+        } else {
+            open.index = (open.index + delta + open.list.total) % open.list.total
+            completions = open
+            speaker.say(completionText)
+        }
+        return true
+    }
+
+    private enum ListKey: UInt16 { case enter = 0x24, tab = 0x30, escape = 0x35 }
+
+    private func press(_ keys: [(key: ListKey, shift: Bool)]) {
+        for (key, shift) in keys {
+            pty?.write(engine.encode(TerminalKey(code: TerminalKey.code(macKeyCode: key.rawValue), modifiers: shift ? .shift : []), optionAsAlt: .none))
+        }
+    }
+
+    /// Types what is missing of a completion, for shells whose list is only text on the screen.
+    private func insert(_ item: String, into typed: String) {
+        let full = CompletionList.command(typed, with: item)
+        let kept = zip(full, typed).prefix { $0 == $1 }.count
+        pty?.write(Data((String(repeating: "\u{7F}", count: typed.count - kept) + full.dropFirst(kept) + (full.hasSuffix("/") ? "" : " ")).utf8))
+    }
+
     // MARK: Suggestions
 
     private func watchSuggestion() {
@@ -246,6 +383,8 @@ final class TerminalSession {
         let bytes = engine.encode(key, optionAsAlt: settings.optionAsAlt)
         guard !bytes.isEmpty else { return }
         if !key.isRelease {
+            completionTimer?.invalidate()
+            tabPressed = kind == .tab
             prepareForInput(kind)
             updateSecureEntry()
             // Nothing appears on the screen for a password.

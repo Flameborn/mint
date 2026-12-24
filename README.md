@@ -71,7 +71,7 @@ The numeric keypad always reviews; Shift stands for the bigger step.
 | Enter, Shift+Enter | back to the cursor, start selecting |
 | Clear | review layer on or off |
 
-Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While it is on, these keys review; every other key still goes to the shell:
+Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While it is on, these keys review; no other key does anything, so nothing gets into the shell by accident:
 
 | Review layer | Reads |
 |---|---|

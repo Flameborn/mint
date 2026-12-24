@@ -19,7 +19,7 @@ Not checked yet, because no test can hear it:
 - The engine is libghostty-vt, vendored; everything else is native Swift and must be fast and secure.
 - While VoiceOver runs, who reads the terminal can be chosen; Mint's voice is the default. A setting and a key switch.
 - Review keys are on the numeric keypad and always work. A review layer that is turned on and off serves keyboards without one, and the scrollback (Page Up, Page Down and so on). "We need a good design for this. The goal is to review."
-- The review layer uses arrows, Page Up, Page Down, Home and End, no letters for moving. Ctrl+Home and Ctrl+End go to the top and bottom of the review cursor's screen, Ctrl+Page Up and Ctrl+Page Down to the first and last screen. Letters that do not move (S, T, G, F, A, W, R, C, Q, P, N) stay. All other keys go to the shell without a word.
+- The review layer uses arrows, Page Up, Page Down, Home and End, no letters for moving. Ctrl+Home and Ctrl+End go to the top and bottom of the review cursor's screen, Ctrl+Page Up and Ctrl+Page Down to the first and last screen. Letters that do not move (S, T, G, F, A, W, R, C, Q, P, N) stay. All other keys do nothing and say nothing.
 - Edges are said short: Start, End, Top, Bottom.
 - The exit status is said by itself only for failures, and only when the prompt that was read does not include it. Successful commands make no sound.
 - The shell is chosen from a list of the registered shells, or Custom with a path.

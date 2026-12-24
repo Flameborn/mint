@@ -68,6 +68,10 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var suggestionSound = true
     /// How long typing has to pause before a suggestion is spoken, in seconds.
     public var suggestionDelay = 0.5
+    /// Tab completions are a list that takes the arrow keys, Return and Escape.
+    public var usesCompletionList = true
+    /// How long after the completions appeared the list takes these keys, in seconds.
+    public var completionDelay = 0.4
     /// How long the screen has to be quiet after a key before Mint reads what changed, in seconds.
     public var cursorDelay = 0.02
     public var keysStopSpeech = true
@@ -106,6 +110,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.speaksSuggestions, \.speaksSuggestions, &s)
         read(.suggestionSound, \.suggestionSound, &s)
         read(.suggestionDelay, \.suggestionDelay, &s)
+        read(.usesCompletionList, \.usesCompletionList, &s)
+        read(.completionDelay, \.completionDelay, &s)
         read(.cursorDelay, \.cursorDelay, &s)
         read(.keysStopSpeech, \.keysStopSpeech, &s)
         read(.speaksFailures, \.speaksFailures, &s)
@@ -119,6 +125,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.secureKeyboardEntry, \.secureKeyboardEntry, &s)
         read(.keyBindings, \.keyBindings, &s)
         s.suggestionDelay = s.suggestionDelay.clamped(to: 0.1...5)
+        s.completionDelay = s.completionDelay.clamped(to: 0...3)
         s.cursorDelay = s.cursorDelay.clamped(to: 0.005...0.5)
         s.fontSize = s.fontSize.clamped(to: 6...96)
         s.scrollbackLines = s.scrollbackLines.clamped(to: 0...10_000_000)

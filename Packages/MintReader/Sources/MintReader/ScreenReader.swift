@@ -41,9 +41,10 @@ public final class ScreenReader {
 
     private let engine: TerminalEngine
     public var settings: MintSettings
-    private var screen: ScreenSnapshot
+    /// The screen as it was read last.
+    public private(set) var screen: ScreenSnapshot
     private var firstRow: Int
-    private var line: InputLine
+    public private(set) var line: InputLine
     /// Everything before it has been read or was there before.
     private var readMark: TextMark?
     private var key: (kind: KeyKind, time: TimeInterval)?

@@ -10,7 +10,9 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     let session: TerminalSession
     /// Runs the command of a key; false when the key belongs to the shell.
     var runCommand: ((KeyChord) -> Bool)?
-    /// The review layer takes its own plain keys; all others go to the shell.
+    /// Whether a key has a command, without running it.
+    var isReviewKey: ((KeyChord) -> Bool)?
+    /// The review layer: only its own keys work, the shell gets none.
     var isReviewing = false {
         didSet {
             session.isReviewing = isReviewing
@@ -289,6 +291,11 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     override func keyDown(with event: NSEvent) {
         let chord = KeyChord(event: event)
         if markedText.isEmpty, let chord, runCommand?(chord) == true { return }
+        // While reviewing, and on the keypad, a key without a command does nothing: it must not
+        // end up in the shell by accident.
+        if isReviewing { return }
+        if let chord, case .numpad = chord.key, isReviewKey?(KeyChord(chord.key)) == true { return }
+        if markedText.isEmpty, let chord, session.completionKey(chord) { return }
         NSCursor.setHiddenUntilMouseMoves(true)
 
         let flags = event.modifierFlags

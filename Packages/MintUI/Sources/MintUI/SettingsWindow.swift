@@ -161,6 +161,10 @@ struct ReadingSettingsView: View {
                 Switch("Read the command with its suggestion", $store.value.speaksSuggestions)
                 Level(title: "After typing pauses for", value: $store.value.suggestionDelay, range: 0.1...3, step: 0.1, text: milliseconds)
             }
+            Section("Tab completions") {
+                Switch("Go through completions as a list with Up, Down, Return and Escape", $store.value.usesCompletionList)
+                Level(title: "The list opens after", value: $store.value.completionDelay, range: 0...3, step: 0.1, text: milliseconds)
+            }
             Section("Symbols") {
                 Picker("Read symbols", selection: $store.value.symbols) {
                     Text("None").tag(SymbolLevel.none)
