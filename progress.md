@@ -23,6 +23,8 @@ Also to watch: when all tests of MintUI run together, `spinnersSayWorkingOnceAnd
 
 Tests of whole sessions run side by side, so a program that prints on a clock can be ahead of what Mint has read. Let it wait for the test instead, as `progressIsToldInSteps` does with files.
 
+To confirm by the owner: speech sometimes stopped after much use of the review cursor, until another app was in front (2026-12-26). Found with made-up keys, not in Mint itself: `AVSpeechSynthesizer` goes silent when texts are stopped and said back to back, less than half a millisecond apart (macOS 27.3: 2 s after 5 of them, more than 12 s after 60), as when keys pile up while Mint is busy. `SystemVoice` now leaves 5 ms and says only the newest. It also numbers its texts, because macOS reports stopped ones as finished too, and replaces a synthesizer that does not start a text within 1.5 s. That is logged: `log show --last 1h --predicate 'subsystem == "com.flameborn.mint"'`. If speech stops again without a line there, the cause is elsewhere (keys, focus).
+
 ## Decisions of the owner
 
 - The engine is libghostty-vt, vendored; everything else is native Swift and must be fast and secure.

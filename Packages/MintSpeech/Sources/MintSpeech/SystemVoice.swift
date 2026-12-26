@@ -1,5 +1,6 @@
 import AVFoundation
 import MintCore
+import os
 
 /// Mint's own voice: any voice installed in macOS, through AVSpeechSynthesizer.
 @MainActor
@@ -19,12 +20,24 @@ public final class SystemVoice: NSObject, Voice {
     }
     private let detector = LanguageDetector()
     private var foundLanguages: [String: AVSpeechSynthesisVoice] = [:]
-    private let synthesizer = AVSpeechSynthesizer()
+    private var synthesizer = AVSpeechSynthesizer()
     /// Looking a voice up takes time, so each role does it once.
     private var found: [SpeechRole: AVSpeechSynthesisVoice] = [:]
-    /// Told apart by identity, so the late callback of a stopped text is not taken for the end of
-    /// the one after it.
-    private var current: AVSpeechUtterance?
+    /// Told apart by number, so the late callback of a stopped text is not taken for the end of the
+    /// one after it. macOS reports stopped texts as finished too, and the address of an old one can be
+    /// that of the new one.
+    private var current: Int?
+    private var count = 0
+    private var startCheck: Task<Void, Never>?
+    /// A text that came too soon after the one before.
+    private var held: Task<Void, Never>?
+    private var lastSpoken = ContinuousClock.now - .seconds(1)
+    /// Several texts stopped and said within half a millisecond, as when keys piled up while Mint was
+    /// busy, make the synthesizer silent for seconds, longer the more there were.
+    private static let gap = Duration.milliseconds(5)
+    /// How long macOS may take to start a text before the synthesizer is taken to be stuck.
+    private static let patience = Duration.milliseconds(1500)
+    private static let log = Logger(subsystem: "com.flameborn.mint", category: "speech")
 
     public init(settings: VoiceSettings, roles: [SpeechRole: VoiceSettings] = [:]) {
         self.settings = settings
@@ -34,15 +47,50 @@ public final class SystemVoice: NSObject, Voice {
     }
 
     public func say(_ item: SpeechItem) {
+        held?.cancel()
+        guard lastSpoken.duration(to: .now) < Self.gap else { return start(item) }
+        held = Task { [weak self] in
+            try? await Task.sleep(for: Self.gap)
+            // Stopped or replaced by then: only the newest is said.
+            if !Task.isCancelled { self?.start(item) }
+        }
+    }
+
+    private func start(_ item: SpeechItem) {
+        let number = speak(item)
+        startCheck?.cancel()
+        startCheck = Task { [weak self] in
+            try? await Task.sleep(for: Self.patience)
+            guard !Task.isCancelled, let self, current == number else { return }
+            // Never the text itself: it can be anything on the screen.
+            Self.log.error("A text was not started in time; the synthesizer is replaced")
+            sayAgain(item)
+        }
+    }
+
+    /// With a new synthesizer, once: a voice that is only slow must not start over for ever.
+    func sayAgain(_ item: SpeechItem) {
+        startCheck?.cancel()
+        synthesizer.delegate = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = self
+        speak(item)
+    }
+
+    @discardableResult private func speak(_ item: SpeechItem) -> Int {
         let (voice, settings) = voice(for: item)
-        let utterance = AVSpeechUtterance(string: Self.withoutTags(item.text))
+        count += 1
+        let utterance = NumberedUtterance(Self.withoutTags(item.text), number: count)
         utterance.voice = voice
         let range = AVSpeechUtteranceMinimumSpeechRate...AVSpeechUtteranceMaximumSpeechRate
         utterance.rate = Float(settings.rate).clamped(to: range)
         utterance.pitchMultiplier = Float((settings.pitch * item.pitch).clamped(to: 0.5...2))
         utterance.volume = Float(settings.volume)
-        current = utterance
+        current = count
         synthesizer.speak(utterance)
+        lastSpoken = .now
+        return count
     }
 
     /// Some voices take "<" in plain text for the start of an SSML tag and drop what follows, up to the
@@ -74,12 +122,19 @@ public final class SystemVoice: NSObject, Voice {
 
     public func stop() {
         current = nil
+        held?.cancel()
+        startCheck?.cancel()
         synthesizer.stopSpeaking(at: .immediate)
     }
 
-    fileprivate func finished(_ id: ObjectIdentifier) {
-        guard let current, ObjectIdentifier(current) == id else { return }
-        self.current = nil
+    fileprivate func started(_ number: Int) {
+        if number == current { startCheck?.cancel() }
+    }
+
+    fileprivate func finished(_ number: Int) {
+        guard number == current else { return }
+        current = nil
+        startCheck?.cancel()
         onFinish?()
     }
 
@@ -122,8 +177,24 @@ public final class SystemVoice: NSObject, Voice {
 }
 
 extension SystemVoice: AVSpeechSynthesizerDelegate {
-    nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        let id = ObjectIdentifier(utterance)
-        Task { @MainActor in self.finished(id) }
+    nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        guard let number = (utterance as? NumberedUtterance)?.number else { return }
+        Task { @MainActor in self.started(number) }
     }
+
+    nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        guard let number = (utterance as? NumberedUtterance)?.number else { return }
+        Task { @MainActor in self.finished(number) }
+    }
+}
+
+private final class NumberedUtterance: AVSpeechUtterance {
+    let number: Int
+
+    init(_ text: String, number: Int) {
+        self.number = number
+        super.init(string: text)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
 }

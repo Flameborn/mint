@@ -39,6 +39,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Cursor tracking (Cmd+Option+R, O in the review layer, or Settings, Reading): on, the review cursor goes to the cursor whenever that moves, as when you type or a program prints. Off, it stays where you put it.
 - Cmd+Option+U, or U in the review layer, turns punctuation and symbols such as "greater" on and off (also in Settings, Reading). Off, they are left out of everything that is read; single characters are still named as you type and review.
 - Voices that take "<" for the start of a tag, such as WinTalker, no longer leave out the rest of the text.
+- Many review keys in quick succession no longer silence Mint's voice for seconds. If macOS does not start to speak a text for another reason, Mint notices after 1.5 seconds and says it again with a fresh voice.
 - All keys can be changed in Settings, Keys.
 - The categories of the settings are a list at the side: Up and Down change the page at once. VoiceOver finds the page right beside it, without a group to enter first, and each language added under Voice is one group.
 - Keys of your own can send a command with Return: Settings, Keys, "Keys that send a command of yours". The commands are also in the menu My Commands.
