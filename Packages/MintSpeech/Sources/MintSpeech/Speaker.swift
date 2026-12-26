@@ -16,6 +16,7 @@ public final class Speaker {
 
     public init(settings: MintSettings) {
         own = SystemVoice(settings: settings.voice, roles: Self.roles(settings))
+        own.languages = settings.languageVoices
         ownQueue = SpeechQueue(voice: own)
         voiceOverQueue = SpeechQueue(voice: voiceOver)
         output = settings.speechOutput
@@ -24,6 +25,7 @@ public final class Speaker {
     public func apply(_ settings: MintSettings) {
         own.settings = settings.voice
         own.roles = Self.roles(settings)
+        own.languages = settings.languageVoices
         if output != settings.speechOutput { stop() }
         output = settings.speechOutput
     }

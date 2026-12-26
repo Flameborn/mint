@@ -51,6 +51,20 @@ public struct VoiceSettings: Codable, Sendable, Equatable {
     }
 }
 
+/// A language that Mint's voice changes to for lines that are in it.
+public struct LanguageVoice: Codable, Sendable, Equatable, Identifiable {
+    /// BCP 47 ("de-DE").
+    public var language: String
+    /// A voice's identifier; nil is the system's for the language.
+    public var voice: String?
+    public var id: String { language }
+
+    public init(language: String, voice: String? = nil) {
+        self.language = language
+        self.voice = voice
+    }
+}
+
 /// What is being said. Each can have a voice of its own.
 public enum SpeechRole: String, Codable, Sendable, CaseIterable {
     /// What programs print.
@@ -93,6 +107,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var voice = VoiceSettings()
     /// Voices for single roles, by the role's name; the others use `voice`.
     public var voices: [String: VoiceSettings] = [:]
+    /// Empty: everything is read by the usual voice.
+    public var languageVoices: [LanguageVoice] = []
     public var pronunciations: [Pronunciation] = []
     // Reading
     public var speaksOutput = true
@@ -176,6 +192,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.speechOutput, \.speechOutput, &s)
         read(.voice, \.voice, &s)
         read(.voices, \.voices, &s)
+        read(.languageVoices, \.languageVoices, &s)
         read(.pronunciations, \.pronunciations, &s)
         read(.speaksOutput, \.speaksOutput, &s)
         read(.keyEcho, \.keyEcho, &s)

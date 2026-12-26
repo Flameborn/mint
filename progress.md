@@ -47,6 +47,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Going to another tab with a key says the title of its terminal, if it has one.
 - Spinners are not read; Mint says "Working". Progress bars are told by their position, without their symbols.
 - The quick terminal's key is Ctrl+Shift+T; Ctrl+Option is VoiceOver's.
+- Mint's voice changes only between languages chosen in the settings, not among all.
 - A guide at the first launch: who speaks, reviewing, the action key, where all commands are.
 - Plugins are written in Lua and see the terminal. With permission they use the network, run shell commands, and type and send commands without anyone pressing Return: "You enable it, so you know what the plugin does."
 
@@ -106,6 +107,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Updates work as in Basil (its updater, its checks, Release builds only by themselves), with one difference: an automatic check opens no window, because Return typed for the shell would install the update and end the shells. It is said once, and the item in the Mint menu then reads "Update to Mint 0.2.0...". Tested with made-up releases and small test apps; a real update can be tried only once Mint has two releases.
 - The quick terminal is one window with a shell that goes on while it is hidden. Its key again hides it and goes back to the app before; it does not hide by itself when another app comes to the front. It has no tabs, starts in the home folder, is not among the windows of last time, and its title begins with "Quick Terminal". The key works only while Mint runs, and can be changed or removed in Settings, Keys, "In every app". Not tried on screen yet: whether macOS lets Mint come to the front from every app.
 - The guide's text gets the focus on each page, so VoiceOver reads it; without VoiceOver Mint's voice does. It names the keys as they are bound. It opens at the next normal launch when Mint was started by a folder or script from another app, and is in the Help menu as Getting Started. People who had Mint before see it once too.
+- A line changes the voice only when macOS is at least 90 percent sure and it has two words and eight letters outside paths, options, numbers and code. English is always among the languages compared, so tool output is not taken for the next best one. Whole lines only; a line in two languages gets one voice.
+- Prompts and Mint's own messages keep their voice, and so does everything read by VoiceOver. Other languages have the rate, pitch and volume of the usual voice. Not heard by ear yet.
 - A profile belongs to a window or tab; its panes share it. Its command runs only when the profile is opened, not in new panes or in the windows of last time. New tabs (Cmd+T) have no profile. A profile without a folder starts in the home folder; when its folder is gone, its command does not run and that is said.
 - A profile can have its own voice and pitch, but not rate and volume, so the keys for the rate work everywhere. Roles with a voice of their own keep it. Rules for programs win over the profile.
 - Each profile is a command. When one is deleted its keys go back to what had them. Settings, Profiles was not tried on screen yet.

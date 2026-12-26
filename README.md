@@ -6,7 +6,7 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 
 ## What works now
 
-- **Speech of its own.** Mint reads with any voice installed in macOS; language, voice, rate, pitch and volume are settings. While VoiceOver runs you choose who reads the terminal, Mint's voice or VoiceOver, and can switch with Cmd+Option+V. Menus, dialogs and settings are always VoiceOver's.
+- **Speech of its own.** Mint reads with any voice installed in macOS; language, voice, rate, pitch and volume are settings. While VoiceOver runs you choose who reads the terminal, Mint's voice or VoiceOver, and can switch with Cmd+Option+V. Menus, dialogs and settings are always VoiceOver's. Lines in other languages you choose get a voice of their own language.
 - **Colour tracking.** Many programs show the chosen item of a menu only by its colour. Mint compares colours before and after a key and reads the item that got the highlight.
 - **Fish.** Suggestions are announced with a sound and then the whole command, and are never confused with what you typed. Moving through the completions reads each one. zsh and bash work as well, with their integration loaded by Mint itself; your own configuration files are not changed.
 - **Exit status.** Failed commands say their status by themselves, unless your prompt already shows it. Cmd+E reads the last command, its status and how long it took.

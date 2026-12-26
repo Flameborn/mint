@@ -8,6 +8,17 @@ public final class SystemVoice: NSObject, Voice {
     /// For every role without settings of its own.
     public var settings: VoiceSettings { didSet { if settings != oldValue { found = [:] } } }
     public var roles: [SpeechRole: VoiceSettings] { didSet { if roles != oldValue { found = [:] } } }
+    /// Lines in one of these get its voice.
+    public var languages: [LanguageVoice] = [] {
+        didSet {
+            guard languages != oldValue else { return }
+            foundLanguages = [:]
+            // The first use loads macOS's model, which should not hold up a line.
+            if !languages.isEmpty { _ = detector.language(of: "This loads the model", main: "en", others: languages.map(\.language)) }
+        }
+    }
+    private let detector = LanguageDetector()
+    private var foundLanguages: [String: AVSpeechSynthesisVoice] = [:]
     private let synthesizer = AVSpeechSynthesizer()
     /// Looking a voice up takes time, so each role does it once.
     private var found: [SpeechRole: AVSpeechSynthesisVoice] = [:]
@@ -24,8 +35,7 @@ public final class SystemVoice: NSObject, Voice {
 
     public func say(_ item: SpeechItem) {
         let settings = roles[item.role] ?? self.settings
-        let voice = found[item.role] ?? Self.voice(for: settings)
-        found[item.role] = voice
+        let voice = voice(for: item)
         let utterance = AVSpeechUtterance(string: item.text)
         utterance.voice = voice
         let range = AVSpeechUtteranceMinimumSpeechRate...AVSpeechUtteranceMaximumSpeechRate
@@ -34,6 +44,21 @@ public final class SystemVoice: NSObject, Voice {
         utterance.volume = Float(settings.volume)
         current = utterance
         synthesizer.speak(utterance)
+    }
+
+    func voice(for item: SpeechItem) -> AVSpeechSynthesisVoice? {
+        let main = found[item.role] ?? Self.voice(for: roles[item.role] ?? settings)
+        found[item.role] = main
+        // Prompts and Mint's own words are in no other language.
+        guard !languages.isEmpty, [.output, .keys].contains(item.role), let main,
+              let language = detector.language(of: item.text, main: main.language, others: languages.map(\.language)),
+              let choice = languages.first(where: { $0.language == language }) else { return main }
+        var settings = VoiceSettings()
+        settings.identifier = choice.voice
+        settings.language = language
+        let voice = foundLanguages[language] ?? Self.voice(for: settings)
+        foundLanguages[language] = voice
+        return voice ?? main
     }
 
     public func stop() {
@@ -72,6 +97,11 @@ public final class SystemVoice: NSObject, Voice {
         Set(AVSpeechSynthesisVoice.speechVoices().map(\.language))
             .map { ($0, Locale.current.localizedString(forIdentifier: $0) ?? $0) }
             .sorted { $0.1.localizedCompare($1.1) == .orderedAscending }
+    }
+
+    /// Those that lines can be told to be in.
+    public static func detectableLanguages() -> [(code: String, name: String)] {
+        languages().filter { LanguageDetector.supported.contains(LanguageDetector.code($0.code)) }
     }
 
     private static func voice(for settings: VoiceSettings) -> AVSpeechSynthesisVoice? {

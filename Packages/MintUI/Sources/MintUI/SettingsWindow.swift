@@ -108,6 +108,9 @@ struct VoiceSettingsView: View {
     @State private var role = SpeechRole.output
     @State private var preview: SystemVoice?
     private let languages = SystemVoice.languages()
+    private let detectable = SystemVoice.detectableLanguages()
+
+    private func name(_ code: String) -> String { languages.first { $0.code == code }?.name ?? code }
 
     /// The voice that is being changed: programs' output has the main one, which the others use too
     /// until they get their own.
@@ -159,6 +162,24 @@ struct VoiceSettingsView: View {
                         preview?.say(SpeechItem("This is how Mint reads your terminal."))
                     }
                 }
+            }
+            Section("Other languages") {
+                ForEach($store.value.languageVoices) { $choice in
+                    let name = name(choice.language)
+                    HStack {
+                        Picker(name, selection: $choice.voice) {
+                            Text("Default for the language").tag(String?.none)
+                            ForEach(SystemVoice.voices(language: choice.language)) { Text($0.name).tag(String?.some($0.id)) }
+                        }
+                        Button("Remove") { store.value.languageVoices.removeAll { $0.language == choice.language } }
+                            .accessibilityLabel("Remove \(name)")
+                    }
+                }
+                Picker("Add a language", selection: Binding(get: { "" }, set: { if !$0.isEmpty { store.value.languageVoices.append(LanguageVoice(language: $0)) } })) {
+                    Text("Choose").tag("")
+                    ForEach(detectable.filter { language in !store.value.languageVoices.contains { $0.language == language.code } }, id: \.code) { Text($0.name).tag($0.code) }
+                }
+                Text("Mint's voice changes for lines in one of these languages. Short lines, and lines it is not sure of, keep the usual voice.").foregroundStyle(Color.primary.opacity(0.85))
             }
             Text("More voices can be added in System Settings, Accessibility, Read and Speak.").foregroundStyle(Color.primary.opacity(0.85))
         }

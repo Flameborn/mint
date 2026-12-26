@@ -92,7 +92,7 @@ A window has a `profile` (an ID). Its settings are `MintSettings.applying`, then
 
 ### Speech roles
 
-Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, message), which picks the voice, and a pitch. `Speaker.say` defaults to `.message`: pass `.keys` for answers to keys. `Speaker.itemRecorder` records both in tests.
+Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, message), which picks the voice, and a pitch. `Speaker.say` defaults to `.message`: pass `.keys` for answers to keys. `Speaker.itemRecorder` records both in tests. `SystemVoice.voice(for:)` chooses the voice as a text is said, by its role and, for output and keys, by its language (`LanguageDetector`).
 
 ### VoiceOver
 
