@@ -67,3 +67,4 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Animated images (GIF, PNG and WebP) move, and are announced once as "Animated image". They stand still when macOS is set to reduce motion.
 - Fonts with ligatures can join characters, such as an arrow for "->": Settings, Look. Off at first.
 - Text in many colours is drawn faster.
+- Cmd+Option+Shift+Left and Cmd+Option+Shift+Right move the tab, and Mint says its new place. In tmux the window moves too.

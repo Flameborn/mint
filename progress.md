@@ -105,6 +105,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Tildes that vim, Neovim and less put after the end of a file are left out when a page is read.
 - A background that most of the screen has is the program's theme, not a highlight.
 - Cmd+1 to Cmd+8 go to a tab, Cmd+9 to the last, as in browsers. The title is said however the tab was changed, also while VoiceOver runs; a tab without a title says its place ("Tab 2 of 3").
+- Moving a tab is Cmd+Option+Shift+Left and Right. The owner asked for something like Cmd+Option+Left and Right, but those go to the earlier and later search match. It does not go around at the ends ("Start", "End"). The new place is said, not the title. In tmux the two windows are swapped, so the order stays after detaching. Not tried on screen yet.
 - "Working" is said once for each command, with the words beside the spinner; later only new words, at most every 2 seconds. The Progress setting "none" turns it off too.
 - A position is a percentage, sizes ("1.2/5.5 MB") or, beside a bar, counts ("3/10"). A finished line keeps its words and loses only the bar; a page of a full-screen program is read whole. Checked with npm, Homebrew, pip and curl on 2026-12-26; cargo, tqdm and wget only by their usual lines.
 - The arrow before headings ("==>") is not read, except when all symbols are.

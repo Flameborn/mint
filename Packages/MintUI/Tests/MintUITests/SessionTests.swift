@@ -311,6 +311,25 @@ struct SessionTests {
         }
     }
 
+    @Test func tabsMoveLeftAndRight() async throws {
+        try await LiveSession.run { first in
+            first.window.moveTab(by: 1)
+            #expect(first.said.last == "Only one tab")
+            let second = try LiveSession(MintSettings()), third = try LiveSession(MintSettings())
+            defer { second.close(); third.close() }
+            let a = try #require(first.window.window), b = try #require(second.window.window), c = try #require(third.window.window)
+            a.addTabbedWindow(b, ordered: .above)
+            b.addTabbedWindow(c, ordered: .above)
+            let group = try #require(a.tabGroup)
+            #expect(group.windows == [a, b, c])
+            group.selectedWindow = a
+            for (delta, order, said) in [(-1, [a, b, c], "Start"), (1, [b, a, c], "Tab 2 of 3"), (1, [b, c, a], "Tab 3 of 3"), (1, [b, c, a], "End"), (-1, [b, a, c], "Tab 2 of 3")] {
+                first.window.moveTab(by: delta)
+                #expect(group.windows == order && group.selectedWindow === a && first.said.last == said)
+            }
+        }
+    }
+
     @Test func otherTabsAndLongCommandsAreToldElsewhere() async throws {
         var s = MintSettings()
         s.longCommand = 0.3

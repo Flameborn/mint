@@ -654,11 +654,32 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         if target === window { sayTab() } else { target.makeKeyAndOrderFront(nil) }
     }
 
+    /// One place to the left (-1) or right (1). The tab beside it moves to its other side, so this one
+    /// keeps the keys and VoiceOver's focus.
+    func moveTab(by delta: Int) {
+        guard let window, let group = window.tabGroup, group.windows.count > 1, let index = group.windows.firstIndex(of: window) else {
+            return speaker.say("Only one tab", .keys)
+        }
+        guard group.windows.indices.contains(index + delta) else {
+            session.feedback(.edge)
+            return speaker.say(delta < 0 ? "Start" : "End", .keys)
+        }
+        let other = group.windows[index + delta]
+        group.removeWindow(other)
+        group.insertWindow(other, at: index)
+        if let tmux, let beside = (other.windowController as? TerminalWindowController)?.tmux, beside.session === tmux.session {
+            tmux.session.swap(window: tmux.window.id, with: beside.window.id)
+        }
+        speaker.say(tabPlace, .keys)
+    }
+
+    private var tabPlace: String { "Tab \((tabs.firstIndex { $0 === window } ?? 0) + 1) of \(tabs.count)" }
+
     /// The title its shell or program set, else its place.
     var tabName: String {
         let title = [tmux?.window.name ?? settings.value.profile(profile)?.title ?? "", session.title.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: ", ")
         if !title.isEmpty { return SpokenText(effective).line(title) }
-        return "Tab \((tabs.firstIndex { $0 === window } ?? 0) + 1) of \(tabs.count)"
+        return tabPlace
     }
 
     private func sayTab() { speaker.say(tabName, .keys) }

@@ -92,6 +92,16 @@ struct TmuxTests {
             _ = tmux(socket, "kill-window", "-t", "work:logs")
             try await live.wait("two tabs") { tabs.all.count == 2 }
 
+            // A tab that moves does so in tmux too, and stays the current one there.
+            let second = try #require(tabs.all.last), ids = [first, second].compactMap { $0.tmux?.window.id }
+            try #require(first.window).addTabbedWindow(try #require(second.window), ordered: .above)
+            @MainActor func order() -> String { self.tmux(socket, "list-windows", "-t", "work", "-F", "#{window_id} #{window_active}") }
+            second.moveTab(by: -1)
+            #expect(live.said.last == "Tab 1 of 2")
+            try await live.wait("the new order in tmux") { order() == "@\(ids[1]) 1\n@\(ids[0]) 0" }
+            second.moveTab(by: 1)
+            try await live.wait("the old order in tmux") { order() == "@\(ids[0]) 0\n@\(ids[1]) 1" }
+
             // Keys go nowhere in the terminal it runs in, and Escape leaves.
             live.session.paste("kill-server\n")
             #expect(live.said.last?.hasPrefix("tmux is open in its own tabs") == true)

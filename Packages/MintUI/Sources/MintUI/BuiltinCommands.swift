@@ -51,6 +51,8 @@ public enum BuiltinCommands {
         // Tabs. macOS has keys for the next and the previous one.
         for number in 1...8 { add(CommandID(rawValue: "tab.\(number)"), "Tab \(number)", "Tabs", [key("\(number)", .command)]) { $0.goToTab(number) } }
         add("tab.last", "Last Tab", "Tabs", [key("9", .command)]) { $0.goToTab(nil) }
+        add("tab.moveLeft", "Move Tab Left", "Tabs", [KeyChord(.left, [.command, .option, .shift])]) { $0.moveTab(by: -1) }
+        add("tab.moveRight", "Move Tab Right", "Tabs", [KeyChord(.right, [.command, .option, .shift])]) { $0.moveTab(by: 1) }
 
         // Panes
         add("pane.splitRight", "Split to the Right", "Panes", [key("d", .command)]) { $0.split(isRow: true) }

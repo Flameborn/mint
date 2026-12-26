@@ -280,6 +280,13 @@ final class TmuxSession {
     func select(pane: Int) { if isOpen { control.send("select-pane -t %\(pane)") } }
     func close(pane: Int) { order("kill-pane -t %\(pane)") }
     func close(window: Int) { order("kill-window -t @\(window)") }
+    /// The first one is tmux's current window afterwards; it is the tab that has the keys.
+    func swap(window: Int, with other: Int) {
+        guard let a = windows.firstIndex(where: { $0.id == window }), let b = windows.firstIndex(where: { $0.id == other }) else { return }
+        windows.swapAt(a, b)
+        order("swap-window -d -s @\(window) -t @\(other)")
+        select(window: window)
+    }
     func zoom(_ pane: Int) { order("resize-pane -Z -t %\(pane)") }
     /// `by` cells, or to a size.
     func resize(_ pane: Int, isRow: Bool, by delta: Int) { order("resize-pane -t %\(pane) \(isRow ? delta < 0 ? "-L" : "-R" : delta < 0 ? "-U" : "-D") \(abs(delta))") }
