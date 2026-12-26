@@ -36,7 +36,7 @@ private final class TestServer: @unchecked Sendable {
         UsePAM no
         PasswordAuthentication no
         KbdInteractiveAuthentication no
-        SetEnv HOME=\(path)/home SHELL=\(shell) TMPDIR=\(path)/temporary
+        SetEnv HOME=\(path)/home SHELL=\(shell) TMPDIR=\(path)/temporary TMUX_TMPDIR=\(path)/temporary
         """.write(toFile: path + "/sshd_config", atomically: true, encoding: .utf8)
         try """
         Host web
@@ -58,8 +58,15 @@ private final class TestServer: @unchecked Sendable {
     }
 
     func stop() {
+        // A test that failed can leave tmux running.
+        let socket = temporary.appendingPathComponent("tmux-\(getuid())/default").path
+        if let tmuxPath, FileManager.default.fileExists(atPath: socket) { try? Self.run(tmuxPath, ["-S", socket, "kill-server"]) }
         process.terminate()
-        try? FileManager.default.removeItem(at: folder)
+        // Shells that are just ending may still write there.
+        for _ in 0..<10 where FileManager.default.fileExists(atPath: folder.path) {
+            try? FileManager.default.removeItem(at: folder)
+            usleep(100_000)
+        }
     }
 
     private static func run(_ path: String, _ arguments: [String]) throws {
@@ -149,6 +156,40 @@ struct ServerTests {
         }
     }
 
+    /// Asked at the server's prompt; one is opened by its number, whatever its name.
+    @Test(.enabled(if: tmuxPath != nil), arguments: shells) func tmuxSessionsOfAServer(_ shell: String) async throws {
+        TerminalWindowController.showsWindows = false
+        let server = try await TestServer.start(shell: shell)
+        try await LiveSession.run { live in
+            var tabs: [TerminalWindowController] = []
+            live.window.adoptTab = { new, _ in
+                tabs.append(new)
+                new.onClose = { closed in tabs.removeAll { $0 === closed } }
+            }
+            let session = live.session
+            defer { server.stop() }
+            session.type("ssh -F \(server.config) web")
+            try await live.wait("the server", seconds: 15) { session.isAtServerPrompt }
+            let place = try #require(live.window.tmuxPlace().place)
+            #expect(await place.sessions() == .sessions([]))
+            #expect(session.run("\(tmuxPath!) -f /dev/null new-session -d -s 'it; is'; \(tmuxPath!) new-session -d -s two; echo made") == nil)
+            try await live.wait("two sessions") { live.said.contains("made") }
+            try await live.wait("the prompt") { session.isAtServerPrompt }
+            guard case .sessions(let all) = await place.sessions() else {
+                Issue.record("tmux was not asked")
+                return
+            }
+            #expect(all.map { $0.title(isHere: false) } == ["it; is, 1 window", "two, 1 window"])
+            #expect(await place.end(all[1].id))
+            #expect(session.run("export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; echo path") == nil)
+            try await live.wait("the prompt again") { live.said.contains("path") && session.isAtServerPrompt }
+            live.window.openTmuxSession(all[0].id, at: place)
+            try await live.wait("its tab", seconds: 15) { tabs.count == 1 && live.said.contains("tmux session it; is, 1 tab") }
+            #expect(await place.end(all[0].id))
+            try await live.wait("the end") { tabs.isEmpty && session.tmux == nil }
+        }
+    }
+
     /// tmux on a server, whose connection is lost: the tabs close, the shell here is back, and tmux goes on there.
     @Test(.enabled(if: tmuxPath != nil)) func tmuxWithALostConnection() async throws {
         TerminalWindowController.showsWindows = false
@@ -157,6 +198,7 @@ struct ServerTests {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: path)
             process.arguments = arguments
+            process.environment = ["PATH": "/usr/bin:/bin", "TMUX_TMPDIR": server.temporary.path]
             process.standardOutput = FileHandle.nullDevice
             guard (try? process.run()) != nil else { return -1 }
             process.waitUntilExit()

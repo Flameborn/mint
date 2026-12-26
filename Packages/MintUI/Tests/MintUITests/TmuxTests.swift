@@ -185,6 +185,75 @@ struct TmuxTests {
     }
 
     /// The terminal it runs in closes: tmux and what runs in it go on.
+    @Test func changingTheSession() async throws {
+        try await run { live, tabs, socket, attach in
+            #expect(live.session.run(attach) == nil)
+            try await live.wait("the tab") { tabs.all.first?.session.tmuxPane?.shell == "zsh" }
+            _ = tmux(socket, "new-session", "-d", "-s", "other", ";", "new-window")
+            guard case .tmux(let running)? = live.window.tmuxPlace().place, case .sessions(let all) = await TmuxPlace.tmux(running).sessions() else {
+                Issue.record("tmux was not asked")
+                return
+            }
+            #expect(all.map { $0.title(isHere: $0.id == running.id) } == ["other, 2 windows", "work, 1 window, shown here"])
+            let place = TmuxPlace.tmux(running)
+            live.window.openTmuxSession(all[0].id, at: place)
+            try await live.wait("the other") { live.said.contains("tmux session other, 2 tabs") }
+            #expect(tabs.all.count == 2 && running.name == "other" && running.id == all[0].id)
+            try await live.wait("its shells") { tabs.all.allSatisfy { $0.session.tmuxPane?.shell != nil } }
+            // A new one, with Mint's scripts.
+            tabs.all[0].startTmuxSession("my new", at: place)
+            try await live.wait("the new one") { live.said.contains("tmux session my new, 1 tab") }
+            #expect(tabs.all.count == 1)
+            let tab = try #require(tabs.all.first)
+            tab.session.isActive = true
+            try await live.wait("its prompt") { tab.session.isAtMarkedPrompt }
+            #expect(tab.session.run("echo $((6*7))") == nil)
+            try await live.wait("the output") { live.said.contains("42") }
+            tab.startTmuxSession("a#(b)", at: place)
+            tab.startTmuxSession("work", at: place)
+            try await live.wait("the refusal") { live.said.contains { $0.hasPrefix("tmux: duplicate session") } }
+            #expect(live.said.contains("That cannot be the name of a session"))
+            _ = await place.end(all[1].id)
+            try await live.wait("one less") { !tmux(socket, "list-sessions").contains("work") }
+            live.window.detachFromTmux()
+            try await live.wait("the end") { tabs.all.isEmpty && live.session.tmux == nil }
+        }
+    }
+
+    @Test(arguments: ["/bin/zsh", "/bin/bash", "/opt/homebrew/bin/fish"].filter(FileManager.default.isExecutableFile)) func sessionsOfThisMac(_ shell: String) async throws {
+        try await run { live, tabs, _, _ in
+            // The default socket, but in a folder of the test's own.
+            let folder = "/tmp/mint-tmux-\(UUID().uuidString.prefix(8))", environment = ["HOME": live.home.path, "PATH": "/usr/bin:/bin", "TMUX_TMPDIR": folder]
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            live.window.makeLaunch = { _ in ShellLaunch(shell: shell, folder: live.home.path, version: "0", base: environment) }
+            let place = try #require(live.window.tmuxPlace().place)
+            #expect(await place.sessions() == .sessions([]))
+            #expect(live.session.run("export TMUX_TMPDIR=\(folder) PATH=$PATH:\((tmuxPath! as NSString).deletingLastPathComponent); echo set") == nil)
+            try await live.wait("the settings") { live.said.contains("set") && live.session.isAtMarkedPrompt }
+            live.window.startTmuxSession("on mac", at: place)
+            try await live.wait("the tab") { live.said.contains("tmux session on mac, 1 tab") }
+            live.window.detachFromTmux()
+            try await live.wait("the end") { tabs.all.isEmpty && live.session.tmux == nil && live.session.isAtMarkedPrompt }
+            guard case .sessions(let all) = await place.sessions() else {
+                Issue.record("tmux was not asked")
+                return
+            }
+            #expect(all.map { $0.title(isHere: false) } == ["on mac, 1 window"])
+            live.window.openTmuxSession(all[0].id, at: place)
+            try await live.wait("the tab again") { tabs.all.count == 1 && live.session.tmux?.isOpen == true }
+            #expect(await place.end(all[0].id))
+            try await live.wait("the end of it") { tabs.all.isEmpty && live.session.tmux == nil }
+            try? FileManager.default.removeItem(atPath: folder)
+        }
+    }
+
+    @Test func sessionLines() {
+        #expect(TmuxSessionInfo("mint-session $3 2 1 a b")?.title(isHere: false) == "a b, 2 windows, open elsewhere")
+        for line in ["", "mint-session 3 2 1 a", "mint-session $x 2 1 a", "$3 2 1 a"] { #expect(TmuxSessionInfo(line) == nil) }
+        for name in ["work", "My work_2", "caf\u{e9}"] { #expect(TmuxSessionInfo.isName(name)) }
+        for name in ["", "a:b", "a.b", "#(x)", "a\"b", "$1", "-x", "a\nb"] { #expect(!TmuxSessionInfo.isName(name)) }
+    }
+
     @Test func closingTheTerminal() async throws {
         try await run { live, tabs, socket, attach in
             #expect(live.session.run(attach) == nil)

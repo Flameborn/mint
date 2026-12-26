@@ -24,6 +24,9 @@ final class TmuxSession {
     /// The window tmux was started in, which its tabs join.
     private weak var home: TerminalWindowController?
     private(set) var name = ""
+    private(set) var id: Int?
+    /// Counts the sessions shown: an answer about the one before is of no use.
+    private var turn = 0
     /// In tmux's order.
     private var windows: [Window] = []
     /// The first list of windows has come and its tabs are there.
@@ -72,7 +75,13 @@ final class TmuxSession {
         guard !hasEnded else { return }
         switch event {
         case .started: start()
-        case .sessionChanged(let name): self.name = name
+        case .sessionChanged(let id, let name):
+            self.name = name
+            guard let id, id != self.id else { break }
+            let isOther = self.id != nil
+            self.id = id
+            if isOther { showOther() }
+        case .sessionRenamed(let id, let name): if id == nil || id == self.id { self.name = name }
         case .windowAdded(let id): if isOpen { list([id]) }
         case .windowClosed(let id): close(id)
         case .windowRenamed(let id, let name):
@@ -88,6 +97,39 @@ final class TmuxSession {
     }
 
     private func window(_ id: Int) -> Window? { windows.first { $0.id == id } }
+
+    // MARK: Sessions
+
+    func sessions(_ done: @escaping @MainActor ([TmuxSessionInfo]) -> Void) {
+        ask(["list-sessions -F '\(TmuxSessionInfo.format)'"]) { blocks, _ in
+            done((blocks?.first ?? []).compactMap { TmuxSessionInfo(String(decoding: $0, as: UTF8.self)) })
+        }
+    }
+
+    /// tmux tells of the change, and its tabs take the place of these.
+    func switchTo(_ id: Int) { order("switch-client -t '$\(id)'") }
+    func end(session id: Int) { order("kill-session -t '$\(id)'") }
+
+    /// `name` must be one that `TmuxSessionInfo.isName` allows.
+    func startSession(_ name: String) {
+        ask(["new-session -d -P -F '#{session_id}' -s \"\(name)\"\(shell)"]) { [weak self] blocks, problem in
+            guard let self, !hasEnded else { return }
+            guard let id = text(blocks).flatMap({ TmuxControl.id($0, "$") }) else { return speaker.say("tmux: \(problem)", interrupting: false) }
+            switchTo(id)
+        }
+    }
+
+    private func showOther() {
+        turn += 1
+        isOpen = false
+        wantedWindow = nil
+        wantedPane = nil
+        sizes = [:]
+        let all = windows
+        windows = []
+        for window in all { window.controller?.close() }
+        list(nil)
+    }
 
     // MARK: Start and end
 
@@ -127,8 +169,9 @@ final class TmuxSession {
 
     /// The windows as tmux has them; `new` are those told of since.
     private func list(_ new: [Int]?) {
+        let turn = turn
         ask(["list-windows -F '#{window_id} #{window_active} #{pane_id} #{window_layout} #{window_visible_layout} #{window_zoomed_flag} #{window_name}'"]) { [weak self] blocks, _ in
-            guard let self, !hasEnded, let lines = blocks?.first else { return }
+            guard let self, !hasEnded, turn == self.turn, let lines = blocks?.first else { return }
             var active: Window?, order: [Int] = []
             for line in lines {
                 let words = String(decoding: line, as: UTF8.self).split(separator: " ", maxSplits: 6, omittingEmptySubsequences: false)

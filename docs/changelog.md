@@ -62,3 +62,4 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Password prompts are recognised on servers and in tmux too: each key says star there, and secure keyboard entry works.
 - A key for every app that contains a letter could make Mint quit unexpectedly. This is fixed.
 - Shortcuts and AppleScript can control Mint: open terminals, run commands and use what they print, type text, and do any of Mint's own commands. In Shortcuts, search for Mint. How it works, with examples, is in docs/automation.md.
+- Cmd+Option+S lists the tmux sessions on this Mac, or on the server you are on: open one, make a new one or end one. In tmux's tabs it changes to another session.

@@ -132,6 +132,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Not tried: images inside tmux, animated images, and by eye on a real screen. A test checks that an image is drawn the right way up.
 
 - tmux (control mode, `tmux -CC`): windows are tabs, panes are panes, and tmux decides their sizes. Mint's own commands use the session "mint", made when it is not there. Cmd+Option+T starts or attaches, Cmd+Option+Shift+T detaches; both can be changed in Settings, Keys.
+- The list of tmux sessions (Cmd+Option+S) asks tmux itself in its tabs, the login shell on this Mac, or the server over the connection `mint-ssh` keeps; other servers cannot be asked. Sessions are opened and ended by their number. New names may have letters, digits, spaces, - and _, since tmux gives other characters a meaning. A change of session, also one made by a command typed in tmux, replaces the tabs. Not tried: the list on screen and with VoiceOver.
 - In a tmux tab Cmd+T makes a window of tmux, Cmd+N an ordinary window of Mint. Closing a tmux tab always asks, with Detach as the default; closing a pane asks only when a program runs in it. tmux tabs are not among the windows opened again at the next launch, and do not count when Mint asks about running programs.
 - When another program switches tmux's window or pane, Mint does not follow: the keys would move without the user. What Mint opened itself gets the keys.
 - The terminal where tmux was started takes no keys but Escape, which detaches.

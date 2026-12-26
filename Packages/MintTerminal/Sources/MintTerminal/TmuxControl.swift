@@ -16,7 +16,9 @@ public final class TmuxControl: Sendable {
         case windowRenamed(Int, String)
         /// All panes, and those shown: one of them, when it is zoomed.
         case layout(window: Int, TmuxLayout, shown: TmuxLayout, isZoomed: Bool)
-        case sessionChanged(String)
+        case sessionChanged(id: Int?, String)
+        /// Any session; old versions leave out which.
+        case sessionRenamed(id: Int?, String)
         case ended(reason: String)
     }
 
@@ -170,8 +172,8 @@ public final class TmuxControl: Sendable {
         case "%layout-change":
             guard let window = id(1, "@"), words.count > 2, let layout = TmuxLayout(words[2]) else { break }
             tell(window, layout, shown: words.count > 3 ? TmuxLayout(words[3]) ?? layout : layout, isZoomed: words.count > 4 && words[4].contains("Z"))
-        case "%session-changed": onEvent(.sessionChanged(rest(2)))
-        case "%session-renamed": onEvent(.sessionChanged(words.count > 2 && Self.id(words[1], "$") != nil ? rest(2) : rest(1)))
+        case "%session-changed": onEvent(.sessionChanged(id: id(1, "$"), rest(2)))
+        case "%session-renamed": onEvent(.sessionRenamed(id: id(1, "$"), id(1, "$") != nil ? rest(2) : rest(1)))
         case "%subscription-changed":
             // name $session @window index %pane : value
             guard words.count > 6, words[1] == "mint", let pane = id(5, "%") else { break }

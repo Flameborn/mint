@@ -126,6 +126,7 @@ Anywhere:
 | Cmd+K | connect to a server from .ssh/config or Basil, or another (see [Servers](#servers)) |
 | Cmd+Option+P | open a profile |
 | Cmd+Option+T, Cmd+Option+Shift+T | start or attach tmux here, detach from it (see [tmux](#tmux)) |
+| Cmd+Option+S | the tmux sessions here: open one, make one, end one |
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
@@ -175,7 +176,8 @@ Devices that have no real shell, such as routers, may refuse the login. Type `co
 tmux keeps programs running when the connection is lost or Mint is closed. Mint shows a tmux session with its own means: each window of tmux is a tab, each pane a pane, and everything reads as in any other terminal. The keys for tabs and panes work on tmux: Cmd+T, Cmd+D and Cmd+Shift+D open new ones there, and tmux's own prefix key is not needed.
 
 - "Connect with tmux" in the list of servers (Cmd+K) logs in and opens the session "mint" there, or makes it. "Start or Attach tmux Here" (Cmd+Option+T) does the same at the prompt you are at.
-- For a session of another name, type `tmux -CC attach -t name`. It is the -CC that makes tmux work this way; without it tmux draws its own screen as before.
+- "tmux Sessions..." (Cmd+Option+S) lists the sessions on this Mac or, at a server's prompt, on that server. Return opens one; the other buttons make a new one or end one, after asking. In tmux's own tabs the same list changes to another session, whose tabs take the place of these.
+- You can also type `tmux -CC attach -t name`. It is the -CC that makes tmux work this way; without it tmux draws its own screen as before.
 - "Detach from tmux" (Cmd+Option+Shift+T) closes the tabs, and everything goes on in tmux. So does Escape in the terminal where tmux was started. Closing a tab asks whether to detach or to end what runs in it. Quitting Mint detaches.
 
 Prompts, commands and exit statuses are told in the tabs and panes that Mint opens, in zsh, bash and Fish 4. Mint starts those shells with its scripts, as it does on servers; tmux's settings stay as they are. Shells that were started in tmux elsewhere, or by a `default-command` of your own, go without. On a server the action key opens web addresses in tmux, but no files.

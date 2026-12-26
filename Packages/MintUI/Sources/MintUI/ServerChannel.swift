@@ -80,18 +80,25 @@ final class ServerChannel {
         return true
     }
 
-    private static func quoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    /// Runs a script for sh as the login shell there, because only then it knows where programs are.
+    func runAtLogin(_ script: String) async -> String? {
+        let line = "exec \"${SHELL:-/bin/sh}\" -lc " + Self.quoted("exec sh -c " + Self.quoted(script)) + "\n"
+        return await Self.run(arguments(["sh"]), input: Data(line.utf8), seconds: 10).map { String(decoding: $0.output, as: UTF8.self) }
+    }
+
+    static func quoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
     /// Without the socket ssh would connect by itself; the last options make that fail at once.
     private func arguments(_ command: [String]) -> [String] {
         ["-F", "/dev/null", "-S", socket, "-o", "ControlMaster=no", "-o", "BatchMode=yes", "-o", "ProxyCommand=/usr/bin/false", "-T", "server"] + command
     }
 
-    nonisolated private static func run(_ arguments: [String], input: Data, into file: FileHandle? = nil, seconds: Double) async -> (status: Int32, output: Data)? {
+    nonisolated static func run(_ arguments: [String], program: String = "/usr/bin/ssh", environment: [String: String]? = nil, input: Data, into file: FileHandle? = nil, seconds: Double) async -> (status: Int32, output: Data)? {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process(), stdin = Pipe(), stdout = Pipe()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+                process.executableURL = URL(fileURLWithPath: program)
+                if let environment { process.environment = environment }
                 process.arguments = arguments
                 process.standardInput = stdin
                 process.standardOutput = file ?? stdout

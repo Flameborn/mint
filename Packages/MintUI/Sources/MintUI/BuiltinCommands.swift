@@ -39,6 +39,7 @@ public enum BuiltinCommands {
         registry.register(.init("window.quick", "Quick Terminal", menu: "Shell", everywhere: [key("t", [.control, .shift])]) { $0.runInApp?("window.quick") })
         add("profiles.show", "Open Profile...", ProfileCommands.menu, [key("p", [.command, .option])]) { $0.showProfiles() }
         add("tmux.start", "Start or Attach tmux Here", "Shell", [key("t", [.command, .option])]) { $0.startTmux() }
+        add("tmux.sessions", "tmux Sessions...", "Shell", [key("s", [.command, .option])]) { $0.showTmuxSessions() }
         add("tmux.detach", "Detach from tmux", "Shell", [key("t", [.command, .option, .shift])]) { $0.detachFromTmux() }
         add("servers.show", "Connect to Server...", "Shell", [key("k", .command)]) { $0.showServers() }
         add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }

@@ -49,7 +49,7 @@ struct TmuxTests {
         control.process("%session-changed $1 my work\n%begin 2 11 1\na\n%window-add @9\n%end 2 11 1\n%begin 2 12 0\n%end 2 12 0\n%begin 2 13 1\n%end 2 13 1\n%begin 2 14 1\nparse error\n%error 2 14 1\n")
         #expect(replies.withLock { $0 } == ["[[\"a\", \"%window-add @9\"], []] ", "true parse error"])
         control.process("%window-add @2\n%window-renamed @2 a b\u{7}\n%window-close @2\n%window-add 2;rm\n%unknown x\n%layout-change @2 b25d,80x24,0,0{40x24,0,0,0,39x24,41,0,1} a87e,80x24,0,0,1 *Z\n")
-        #expect(record.events.withLock { Array($0.prefix(5)) } == [.started, .sessionChanged("my work"), .windowAdded(2), .windowRenamed(2, "a b"), .windowClosed(2)])
+        #expect(record.events.withLock { Array($0.prefix(5)) } == [.started, .sessionChanged(id: 1, "my work"), .windowAdded(2), .windowRenamed(2, "a b"), .windowClosed(2)])
         guard case .layout(2, let all, let shown, true) = record.events.withLock({ $0.last! }) else { Issue.record("no layout"); return }
         #expect(all.panes.count == 2 && shown.panes.map(\.id) == [1])
         #expect(control.process("%exit server exited\n\u{1b}\\$ ") == "\u{1b}\\$ ")
