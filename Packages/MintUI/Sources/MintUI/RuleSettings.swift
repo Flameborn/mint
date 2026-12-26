@@ -8,13 +8,15 @@ import UniformTypeIdentifiers
 /// A sound: none, the alert, one of macOS's, or a file.
 struct SoundPicker: View {
     let title: String
+    /// What VoiceOver says, where the title alone does not tell pickers apart.
+    var spoken: String?
     @Binding var sound: String
     @State private var player = SoundPlayer()
     private let names = SoundPlayer.names()
     private static let choose = "choose"
 
     var body: some View {
-        Picker(title, selection: Binding(get: { sound }, set: { choice in
+        Picker(selection: Binding(get: { sound }, set: { choice in
             if choice == Self.choose { chooseFile() } else {
                 sound = choice
                 player.play(choice)
@@ -25,7 +27,8 @@ struct SoundPicker: View {
             ForEach(names, id: \.self) { Text($0).tag($0) }
             if sound.hasPrefix("/") { Text((sound as NSString).lastPathComponent).tag(sound) }
             Text("Choose a File...").tag(Self.choose)
-        }
+        } label: { ControlLabel(title) }
+            .accessibilityLabel(spoken ?? title)
     }
 
     private func chooseFile() {
@@ -49,14 +52,12 @@ struct SoundSettingsView: View {
         Form {
             ForEach(FeedbackEvent.allCases, id: \.self) { event in
                 Section(event.title) {
-                    SoundPicker(title: "Sound", sound: feedback(event).sound)
-                    Field("Words") { TextField("", text: feedback(event).text, prompt: Text("Nothing is said")) }
+                    SoundPicker(title: "Sound", spoken: "\(event.title), sound", sound: feedback(event).sound)
+                    Field("Words", spoken: "\(event.title), words") { TextField("", text: feedback(event).text, prompt: Text("Nothing is said")) }
                     if event == .longCommand {
                         Level(title: "A command is long from", value: $store.value.longCommand, range: 5...600, step: 5) { "\(Int($0)) seconds" }
                     }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(event.title)
             }
             Text("The words may hold {command}, {status} and {duration}.").foregroundStyle(Color.primary.opacity(0.85))
         }

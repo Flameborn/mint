@@ -85,15 +85,18 @@ struct Level: View {
 /// A text field that has its name for VoiceOver too; a form shows the name only beside it.
 struct Field<Content: View>: View {
     let title: String
+    /// What VoiceOver says, where the title alone does not tell fields apart.
+    let spoken: String
     @ViewBuilder let content: Content
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, spoken: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.spoken = spoken ?? title
         self.content = content()
     }
 
     var body: some View {
-        LabeledContent { content.labelsHidden().accessibilityLabel(title) } label: { ControlLabel(title) }
+        LabeledContent { content.labelsHidden().accessibilityLabel(spoken) } label: { ControlLabel(title) }
     }
 }
 
