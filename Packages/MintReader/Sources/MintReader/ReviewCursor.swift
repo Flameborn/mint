@@ -20,6 +20,9 @@ public final class ReviewCursor {
 
     public var position: ScreenPosition { mark.flatMap(engine.position) ?? engine.cursor }
 
+    /// Moved by the user, no longer with the program's cursor.
+    public var isPlaced: Bool { mark != nil }
+
     /// Back to the program's cursor, which the review cursor follows until it is moved again.
     public func reset() {
         if let mark { engine.release(mark) }
@@ -37,7 +40,8 @@ public final class ReviewCursor {
         // Rows below the cursor that nothing was written to are not there for the reader.
         let total = engine.totalRows, cursor = engine.cursor.row
         let below = engine.rows(cursor..<total)
-        return cursor + (below.lastIndex { !$0.isBlank } ?? 0)
+        let text = cursor + (below.lastIndex { !$0.isBlank } ?? 0)
+        return max(text, engine.images.compactMap { $0.rows?.last }.max() ?? 0)
     }
 
     // MARK: Reading. Each returns what to say.
@@ -49,7 +53,16 @@ public final class ReviewCursor {
         return change.isEmpty ? text : change + ", " + text
     }
 
-    public func line() -> String { say(row(position.row)) }
+    public func line() -> String {
+        let index = position.row, row = row(index)
+        guard let image = engine.image(row: index) else { return say(row) }
+        let first = image.rows?.lowerBound ?? index
+        // Text can stand beside a picture; there the picture is told once.
+        if !row.isBlank { return index == first ? say(row) + ", " + title(image) : say(row) }
+        return index == first ? title(image) : "image, line \(index - first + 1) of \(image.rows?.count ?? 1)"
+    }
+
+    private func title(_ image: TerminalImage) -> String { SpokenText(settings).line(image.title) }
 
     public func moveLine(_ delta: Int) -> String {
         let target = position.row + delta
@@ -86,7 +99,11 @@ public final class ReviewCursor {
 
     /// Everything from here to the end, for reading on.
     public func linesToEnd() -> [String] {
-        engine.rows(position.row..<lastRow + 1).filter { !$0.isBlank }.map(say).filter { $0 != "blank" }
+        let from = position.row
+        let images = Dictionary(engine.images.compactMap { image in image.rows.map { (max($0.lowerBound, from), $0.upperBound > from ? title(image) : "") } }) { "\($0), \($1)" }
+        return engine.rows(from..<lastRow + 1).enumerated().flatMap { offset, row in
+            [row.isBlank ? "" : say(row), images[from + offset] ?? ""].filter { !$0.isEmpty && $0 != "blank" }
+        }
     }
 
     // MARK: Words

@@ -19,7 +19,7 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 - **Profiles.** Kinds of tabs with a name: a folder, a command, a shell, a voice, colours. A server can have a voice of its own, so you hear where you are. Cmd+Option+P lists them.
 - **Plugins.** Small Lua programs add commands, change how lines are read and react to output; with your permission they also run commands. Three come with Mint, all off until you turn them on in Settings, Plugins. [How to write one](Plugins/README.md).
 - **Review.** Read the screen and the whole scrollback by line, word, character, page or command without moving the cursor, with the numeric keypad or with a review layer for keyboards without one. Ask for the colours and style of a character, copy a part or the whole output of a command.
-- **A modern terminal.** The engine is libghostty-vt, the core of Ghostty: true colour, the Kitty keyboard protocol, wide characters, emoji, bracketed paste, notifications and links. Tabs are macOS window tabs.
+- **A modern terminal.** The engine is libghostty-vt, the core of Ghostty: true colour, the Kitty keyboard protocol, wide characters, emoji, images (Kitty's and iTerm2's), bracketed paste, notifications and links. Tabs are macOS window tabs.
 
 ## Requirements
 
@@ -125,6 +125,7 @@ Anywhere:
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
+| Cmd+Option+I, I in the review layer | read the text in the image at the review cursor |
 | Cmd+Shift+H, Cmd+Shift+P | commands of this pane, everything Mint can do |
 | Cmd+Shift+E, Cmd+Shift+F, Cmd+Shift+I | tell me when it ends, when it prints a text, when it is quiet |
 | Cmd+Shift+R, Cmd+Shift+Y | read this part of the screen, summary of the output |

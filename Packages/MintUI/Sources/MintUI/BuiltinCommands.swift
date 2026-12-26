@@ -128,6 +128,8 @@ public enum BuiltinCommands {
         add("review.style", "Colours and Style", "Review", [pad("0")], review: [key("a")]) { $0.session.speaker.say($0.session.review.style()) }
         add("review.place", "Position", "Review", [pad(".")], review: [key("w")]) { $0.session.speaker.say($0.session.review.place()) }
 
+        add("review.image", "Recognise Image", "Review", [key("i", [.command, .option])], review: [key("i")]) { $0.session.recognizeImage() }
+
         add("review.search", "Search...", "Review", [key("f", .command)]) { $0.search() }
         add("review.searchUp", "Earlier Match", "Review", [KeyChord(.left, [.command, .option])], review: [key(",")]) { $0.searchNext(-1) }
         add("review.searchDown", "Later Match", "Review", [KeyChord(.right, [.command, .option])], review: [key(".")]) { $0.searchNext(1) }

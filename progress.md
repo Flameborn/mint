@@ -47,6 +47,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Going to another tab with a key says the title of its terminal, if it has one.
 - Spinners are not read; Mint says "Working". Progress bars are told by their position, without their symbols.
 - The quick terminal's key is Ctrl+Shift+T; Ctrl+Option is VoiceOver's.
+- Images are announced. A key recognises the one under the review cursor; nothing is recognised by itself.
 - Mint's voice changes only between languages chosen in the settings, not among all. Every voice has its own rate, pitch and volume.
 - A guide at the first launch: who speaks, reviewing, the action key, where all commands are.
 - Plugins are written in Lua and see the terminal. With permission they use the network, run shell commands, and type and send commands without anyone pressing Return: "You enable it, so you know what the plugin does."
@@ -121,6 +122,11 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.
+
+- Images: Kitty's protocol is the engine's; iTerm2's (OSC 1337 File, also in parts) is taken out of the output in `InlineImageFilter` and given to the engine as Kitty's. Only iTerm2's has names. A Kitty image that a program wants read from a file on this Mac is refused, and so is an iTerm2 file without `inline=1`. PNG, JPEG, GIF, WebP, HEIC, BMP and TIFF, at most 100 million pixels; more than 4096 on a side is made smaller. Animations show their first picture.
+- An image like the last one within a second is not announced (videos); more than five at once are told as a number. With reading of new output off, none are.
+- Recognise Image is Cmd+Option+I, and I in the review layer. Until the review cursor is moved it takes the last image in the window, since the cursor stands below what was printed. What the image shows is said in English, because macOS has no other names.
+- Not tried: images inside tmux, animated images, and by eye on a real screen. A test checks that an image is drawn the right way up.
 
 ## Open questions
 

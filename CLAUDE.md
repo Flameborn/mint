@@ -57,6 +57,10 @@ One SwiftPM package per module, each depending only on those above it:
 3. `ScreenReader` compares the screen with the one it saw last. It never speaks a key itself, only its result: Fish may expand, complete or ignore it, and passwords show nothing. A tracked mark in the engine holds the place read up to, so scrolled output is neither lost nor read twice.
 4. Results are `Spoken` with a kind. A `.reply` answers a key and interrupts; `.output` and `.prompt` wait in the queue.
 
+### Images
+
+`InlineImageFilter` takes iTerm2's images out of the bytes before the engine sees them; Kitty's are the engine's, which asks `PictureDecoder` for PNG. New placements become the event `.image`, put between the spoken lines by their row in `TerminalSession.tellImages`. An image covers rows without text; placeholder characters (U+10EEEE) are read as empty cells. `PictureReader` (Vision) runs only from the command `review.image`.
+
 ### Shell integration
 
 Prompts, input and output are told apart cell by cell (`ScreenContent`) from the OSC 133 marks that shells send. Fish sends them itself; Mint loads its scripts for zsh (`ZDOTDIR`) and bash (`--rcfile`), then the user's own files. Every feature must also work without marks (`InputLine` then uses the whole line).

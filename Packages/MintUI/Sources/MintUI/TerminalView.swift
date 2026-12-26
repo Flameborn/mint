@@ -38,6 +38,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     private var background = TerminalEngine.RGB(0, 0, 0)
     private var cursor: (row: Int, column: Int, shape: TerminalEngine.Frame.CursorShape)?
     private var cursorColor = TerminalEngine.RGB(255, 255, 255)
+    private var images: [TerminalEngine.FrameImage] = []
+    private var pictures: [UInt32: (generation: UInt64, picture: CGImage?)] = [:]
+    /// The size of a cell that the engine places pictures by.
+    private var pixelCell = CGSize(width: 1, height: 1)
     private var frameScheduled = false
     /// Keys whose press went to the shell, so their release does too.
     private var sentKeys: Set<UInt16> = []
@@ -102,7 +106,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         self.columns = columns
         self.rows = rows
         let scale = window?.backingScaleFactor ?? 2
-        session.resize(columns: columns, rows: rows, cellWidth: Int(fonts.cell.width * scale), cellHeight: Int(fonts.cell.height * scale))
+        pixelCell = CGSize(width: max(1, Int(fonts.cell.width * scale)), height: max(1, Int(fonts.cell.height * scale)))
+        session.resize(columns: columns, rows: rows, cellWidth: Int(pixelCell.width), cellHeight: Int(pixelCell.height))
         redrawAll()
     }
 
@@ -173,6 +178,14 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
                 setNeedsDisplay(rect(row: row))
             }
         }
+        if let new = frame.images {
+            images = new
+            pictures = pictures.filter { id, _ in new.contains { $0.id == id } }
+            for image in new where pictures[image.id]?.generation != image.generation {
+                pictures[image.id] = (image.generation, session.engine.picture(image.id))
+            }
+            needsDisplay = true
+        }
         if let cursor { setNeedsDisplay(rect(row: cursor.row)) }
         cursor = frame.cursor
         if let cursor { setNeedsDisplay(rect(row: cursor.row)) }
@@ -192,13 +205,43 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         context.setFillColor(background.cg)
         context.fill(dirtyRect)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        for (index, cells) in lines.enumerated() where rect(row: index).intersects(dirtyRect) { draw(cells, row: index, in: context) }
+        let dirty = lines.enumerated().filter { rect(row: $0.offset).intersects(dirtyRect) }
+        if images.isEmpty {
+            for (index, cells) in dirty { draw(cells, row: index, in: context) }
+        } else {
+            drawImages(.belowBackground, in: context)
+            for (index, cells) in dirty { draw(cells, row: index, text: false, in: context) }
+            drawImages(.belowText, in: context)
+            for (index, cells) in dirty { draw(cells, row: index, background: false, in: context) }
+            drawImages(.aboveText, in: context)
+        }
         drawCursor(in: context)
         drawReviewCursor(in: context)
         drawMarkedText()
     }
 
-    private func draw(_ cells: [TerminalEngine.FrameCell], row: Int, in context: CGContext) {
+    private func drawImages(_ layer: TerminalEngine.FrameImage.Layer, in context: CGContext) {
+        let x = fonts.cell.width / pixelCell.width, y = fonts.cell.height / pixelCell.height
+        for image in images where image.layer == layer {
+            guard var picture = pictures[image.id]?.picture else { continue }
+            let whole = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
+            if image.source != whole, !image.source.isEmpty {
+                guard let part = picture.cropping(to: image.source) else { continue }
+                picture = part
+            }
+            let corner = rect(row: image.row, column: image.column).origin
+            let area = CGRect(x: corner.x + image.area.minX * x, y: corner.y + image.area.minY * y, width: image.area.width * x, height: image.area.height * y)
+            // The view counts from the top, pictures from the bottom.
+            context.saveGState()
+            context.interpolationQuality = .high
+            context.translateBy(x: area.minX, y: area.maxY)
+            context.scaleBy(x: 1, y: -1)
+            context.draw(picture, in: CGRect(origin: .zero, size: area.size))
+            context.restoreGState()
+        }
+    }
+
+    private func draw(_ cells: [TerminalEngine.FrameCell], row: Int, background: Bool = true, text: Bool = true, in context: CGContext) {
         var column = 0
         while column < cells.count {
             // Runs of cells with one look are drawn at once.
@@ -206,11 +249,11 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             while end < cells.count, cells[end].style == cells[column].style, cells[end].color == cells[column].color,
                   cells[end].background == cells[column].background { end += 1 }
             let look = cells[column], area = rect(row: row, column: column, width: end - column)
-            if let color = look.background {
+            if background, let color = look.background {
                 context.setFillColor(color.cg)
                 context.fill(area)
             }
-            if !look.style.flags.contains(.invisible) {
+            if text, !look.style.flags.contains(.invisible) {
                 context.setFillColor(look.color.cg.copy(alpha: look.style.flags.contains(.faint) ? 0.6 : 1)!)
                 drawText(cells[column..<end], area: area, in: context)
                 drawLines(look.style.flags, area: area, in: context)

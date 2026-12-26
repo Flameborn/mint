@@ -1,4 +1,5 @@
 import CGhosttyVT
+import CoreGraphics
 import Foundation
 import MintCore
 import Synchronization
@@ -17,6 +18,8 @@ public enum TerminalEvent: Sendable, Equatable {
     case promptStarted
     case inputStarted
     case commandStarted(String)
+    /// A picture appeared.
+    case image(TerminalImage)
     /// The status is nil when the shell did not report one.
     case commandEnded(status: Int?)
 }
@@ -69,8 +72,24 @@ public final class TerminalEngine: @unchecked Sendable {
     private let sink: Sink
     private var marks: [Int: GhosttyTrackedGridRef] = [:]
     private var nextMark = 0
+    // Pictures
+    private let imageIterator: GhosttyRenderStateImageIterator
+    private let placements: GhosttyKittyGraphicsPlacementIterator
+    private let filter = Mutex(InlineImageFilter())
+    /// Pictures of iTerm2's protocol get IDs far from those that programs choose.
+    private static let firstOwnImage: UInt32 = 0x4D69_0000
+    private var ownImages = 0
+    private var ownDetails: [UInt32: (name: String?, width: Int, height: Int)] = [:]
+    private struct Placement: Hashable { var image: UInt32, id: UInt32, generation: UInt64 }
+    /// Those told already, of the normal and of the alternate screen.
+    private var toldPlacements: [Bool: [Placement: Int]] = [:]
+    private var toldGeneration: UInt64 = 0
+    private var drawnImages: UInt64 = 0
 
     public init(columns: Int, rows: Int, scrollbackLines: Int, version: String) {
+        _ = PictureDecoder.install
+        var images: GhosttyRenderStateImageIterator?
+        var placements: GhosttyKittyGraphicsPlacementIterator?
         var terminal: GhosttyTerminal?
         var state: GhosttyRenderState?
         var iterator: GhosttyRenderStateRowIterator?
@@ -80,6 +99,8 @@ public final class TerminalEngine: @unchecked Sendable {
               ghostty_render_state_new(nil, &state) == GHOSTTY_SUCCESS,
               ghostty_render_state_row_iterator_new(nil, &iterator) == GHOSTTY_SUCCESS,
               ghostty_render_state_row_cells_new(nil, &cells) == GHOSTTY_SUCCESS,
+              ghostty_render_state_image_iterator_new(nil, &images) == GHOSTTY_SUCCESS,
+              ghostty_kitty_graphics_placement_iterator_new(nil, &placements) == GHOSTTY_SUCCESS,
               ghostty_key_encoder_new(nil, &encoder) == GHOSTTY_SUCCESS
         else { fatalError("The terminal engine could not be created (out of memory)") }
         self.terminal = terminal!
@@ -87,16 +108,23 @@ public final class TerminalEngine: @unchecked Sendable {
         rowIterator = iterator!
         rowCells = cells!
         self.encoder = encoder!
+        imageIterator = images!
+        self.placements = placements!
         sink = Sink(version: version)
         sink.size.rows = UInt16(rows)
         sink.size.columns = UInt16(columns)
         installCallbacks()
         setScrollback(lines: scrollbackLines)
+        // A photo has some 50 MB of pixels. Reading files for a program stays off: one on a server could name any.
+        var most: UInt64 = 200_000_000
+        _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &most)
     }
 
     deinit {
         for mark in marks.values { ghostty_tracked_grid_ref_free(mark) }
         ghostty_key_encoder_free(encoder)
+        ghostty_render_state_image_iterator_free(imageIterator)
+        ghostty_kitty_graphics_placement_iterator_free(placements)
         ghostty_render_state_row_cells_free(rowCells)
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(renderState)
@@ -107,8 +135,21 @@ public final class TerminalEngine: @unchecked Sendable {
 
     /// Processes output of the program. Returns what it caused: events, and bytes to send back.
     public func process(_ bytes: UnsafeRawBufferPointer) -> (events: [TerminalEvent], reply: Data) {
-        lock.withLock {
-            ghostty_terminal_vt_write(terminal, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+        guard bytes.count > 0 else { return ([], Data()) }
+        // Decoding pictures takes time, and drawing must not wait for it.
+        let pieces = filter.withLock { $0.split(bytes) }
+        return lock.withLock {
+            for piece in pieces {
+                switch piece {
+                case .bytes(let data): write(data)
+                case .image(let image):
+                    ownImages += 1
+                    let id = Self.firstOwnImage + UInt32(ownImages % 0xFFFF)
+                    ownDetails[id] = (image.name, image.width, image.height)
+                    write(image.kitty(id: id, screen: (Int(sink.size.columns), Int(sink.size.rows)), cell: (Int(sink.size.cell_width), Int(sink.size.cell_height))))
+                }
+            }
+            tellNewImages()
             return drain()
         }
     }
@@ -117,6 +158,10 @@ public final class TerminalEngine: @unchecked Sendable {
     public func process(_ text: String) -> (events: [TerminalEvent], reply: Data) {
         var copy = text
         return copy.withUTF8 { process(UnsafeRawBufferPointer($0)) }
+    }
+
+    private func write(_ data: Data) {
+        data.withUnsafeBytes { ghostty_terminal_vt_write(terminal, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
     }
 
     private func drain() -> (events: [TerminalEvent], reply: Data) {
@@ -296,13 +341,14 @@ public final class TerminalEngine: @unchecked Sendable {
         case GHOSTTY_CELL_CONTENT_CODEPOINT:
             var code: UInt32 = 0
             _ = ghostty_cell_get(raw, GHOSTTY_CELL_DATA_CODEPOINT, &code)
-            if code != 0, let scalar = Unicode.Scalar(code) { cell.text = String(Character(scalar)) }
+            // The characters that stand for a picture are nothing to read.
+            if code != 0, code != Self.placeholder, let scalar = Unicode.Scalar(code) { cell.text = String(Character(scalar)) }
         case GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME:
             var codes = [UInt32](repeating: 0, count: 32), written = 0
             if ghostty_grid_ref_graphemes(&ref, &codes, codes.count, &written) == GHOSTTY_SUCCESS {
                 var text = String.UnicodeScalarView()
                 text.append(contentsOf: codes.prefix(written).compactMap(Unicode.Scalar.init))
-                cell.text = String(text)
+                if text.first?.value != Self.placeholder { cell.text = String(text) }
             }
         case GHOSTTY_CELL_CONTENT_BG_COLOR_PALETTE:
             var index: UInt8 = 0
@@ -416,6 +462,23 @@ public final class TerminalEngine: @unchecked Sendable {
         public var isFull: Bool
         public var cursor: (row: Int, column: Int, shape: CursorShape)?
         public var cursorColor: RGB
+        /// All pictures in the window, when they changed.
+        public var images: [FrameImage]?
+    }
+
+    public struct FrameImage: Sendable {
+        public enum Layer: Sendable { case belowBackground, belowText, aboveText }
+        public var id: UInt32
+        /// Another one: the pixels may have changed.
+        public var generation: UInt64
+        public var layer: Layer
+        /// The cell of its corner; negative when that is outside the window.
+        public var row: Int
+        public var column: Int
+        /// In pixels of the screen, from the corner of the cell.
+        public var area: CGRect
+        /// The part of the picture that is shown.
+        public var source: CGRect
     }
 
     /// What has to be drawn since the last call; nil when nothing changed.
@@ -456,9 +519,43 @@ public final class TerminalEngine: @unchecked Sendable {
                 _ = ghostty_render_state_row_get(rowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_DIRTY, &changed)
                 if full || changed { frame.rows[y] = readFrameRow(colors: colors, columns: Int(columns)) }
             }
+            var images: UInt64 = 0
+            _ = ghostty_render_state_get(renderState, GHOSTTY_RENDER_STATE_DATA_IMAGE_PLACEMENTS_GENERATION, &images)
+            if images != drawnImages || (all && images != 0) {
+                drawnImages = images
+                frame.images = readFrameImages()
+            }
             _ = ghostty_render_state_clean(renderState)
             return frame
         }
+    }
+
+    private func readFrameImages() -> [FrameImage] {
+        var iterator: GhosttyRenderStateImageIterator? = imageIterator
+        guard ghostty_render_state_get(renderState, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &iterator) == GHOSTTY_SUCCESS else { return [] }
+        func get<T: BitwiseCopyable>(_ data: GhosttyRenderStateImageData, _ initial: T) -> T {
+            var result = initial
+            _ = ghostty_render_state_image_get(imageIterator, data, &result)
+            return result
+        }
+        func number(_ data: GhosttyRenderStateImageData) -> Int { Int(get(data, UInt32(0))) }
+        var result: [(z: Int32, image: FrameImage)] = []
+        while ghostty_render_state_image_iterator_next(imageIterator) {
+            guard get(GHOSTTY_RENDER_STATE_IMAGE_DATA_PROTOCOL, GHOSTTY_IMAGE_PROTOCOL_MAX_VALUE) == GHOSTTY_IMAGE_PROTOCOL_KITTY else { continue }
+            let layer: FrameImage.Layer = switch get(GHOSTTY_RENDER_STATE_IMAGE_DATA_LAYER, GHOSTTY_IMAGE_LAYER_ABOVE_TEXT) {
+            case GHOSTTY_IMAGE_LAYER_BELOW_BACKGROUND: .belowBackground
+            case GHOSTTY_IMAGE_LAYER_BELOW_TEXT: .belowText
+            default: .aboveText
+            }
+            result.append((get(GHOSTTY_RENDER_STATE_IMAGE_DATA_Z, Int32(0)), FrameImage(
+                id: get(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_ID, UInt32(0)), generation: get(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_GENERATION, UInt64(0)), layer: layer,
+                row: Int(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_ROW, Int32(0))), column: Int(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_COL, Int32(0))),
+                area: CGRect(x: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_X), y: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_Y),
+                             width: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_WIDTH), height: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_HEIGHT)),
+                source: CGRect(x: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_X), y: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_Y),
+                               width: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_WIDTH), height: number(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_HEIGHT)))))
+        }
+        return result.sorted { $0.z < $1.z }.map(\.image)
     }
 
     private func readFrameRow(colors: GhosttyRenderStateColors, columns: Int) -> [FrameCell] {
@@ -485,6 +582,7 @@ public final class TerminalEngine: @unchecked Sendable {
                     if let scalar = Unicode.Scalar(code) { text.unicodeScalars.append(scalar) }
                 }
             }
+            if text.unicodeScalars.first?.value == Self.placeholder { text = "" }
             let look = ScreenStyle(style)
             let inverse = look.flags.contains(.inverse)
             result.append(FrameCell(text: text, style: look, color: RGB(inverse ? bg : fg),
@@ -559,6 +657,115 @@ public final class TerminalEngine: @unchecked Sendable {
             }
             return result == GHOSTTY_SUCCESS ? Data(buffer.prefix(written)) : Data()
         }
+    }
+
+    // MARK: Pictures
+
+    /// Kitty's character for a cell of a picture, whose colour is the picture's number.
+    private static let placeholder: UInt32 = 0x10EEEE
+
+    private var graphics: GhosttyKittyGraphics? { value(GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, nil) }
+
+    private func imageValue<T: BitwiseCopyable>(_ image: GhosttyKittyGraphicsImage, _ data: GhosttyKittyGraphicsImageData, _ initial: T) -> T? {
+        var result = initial
+        return ghostty_kitty_graphics_image_get(image, data, &result) == GHOSTTY_SUCCESS ? result : nil
+    }
+
+    private func readImages() -> [(placement: Placement, image: TerminalImage)] {
+        guard let graphics else { return [] }
+        var iterator: GhosttyKittyGraphicsPlacementIterator? = placements
+        guard ghostty_kitty_graphics_get(graphics, GHOSTTY_KITTY_GRAPHICS_DATA_PLACEMENT_ITERATOR, &iterator) == GHOSTTY_SUCCESS else { return [] }
+        var result: [(Placement, TerminalImage)] = []
+        while ghostty_kitty_graphics_placement_next(placements) {
+            var id: UInt32 = 0, placement: UInt32 = 0
+            _ = ghostty_kitty_graphics_placement_get(placements, GHOSTTY_KITTY_GRAPHICS_PLACEMENT_DATA_IMAGE_ID, &id)
+            _ = ghostty_kitty_graphics_placement_get(placements, GHOSTTY_KITTY_GRAPHICS_PLACEMENT_DATA_PLACEMENT_ID, &placement)
+            guard let handle = ghostty_kitty_graphics_image(graphics, id) else { continue }
+            var image = TerminalImage(id: id, width: Int(imageValue(handle, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, UInt32(0)) ?? 0),
+                                      height: Int(imageValue(handle, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT, UInt32(0)) ?? 0))
+            if let own = ownDetails[id] { (image.name, image.width, image.height) = own }
+            var area = GhosttySelection(), start = GhosttyPointCoordinate(), end = GhosttyPointCoordinate()
+            if ghostty_kitty_graphics_placement_rect(placements, handle, terminal, &area) == GHOSTTY_SUCCESS,
+               ghostty_terminal_point_from_grid_ref(terminal, &area.start, GHOSTTY_POINT_TAG_SCREEN, &start) == GHOSTTY_SUCCESS,
+               ghostty_terminal_point_from_grid_ref(terminal, &area.end, GHOSTTY_POINT_TAG_SCREEN, &end) == GHOSTTY_SUCCESS, end.y >= start.y, end.x >= start.x {
+                image.rows = Int(start.y)..<Int(end.y) + 1
+                image.columns = Int(start.x)..<Int(end.x) + 1
+            }
+            result.append((Placement(image: id, id: placement, generation: imageValue(handle, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_GENERATION, UInt64(0)) ?? 0), image))
+        }
+        return result
+    }
+
+    private func tellNewImages() {
+        guard let graphics else { return }
+        var generation: UInt64 = 0
+        _ = ghostty_kitty_graphics_get(graphics, GHOSTTY_KITTY_GRAPHICS_DATA_GENERATION, &generation)
+        guard generation != toldGeneration else { return }
+        toldGeneration = generation
+        let isAlternate = value(GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, GHOSTTY_TERMINAL_SCREEN_PRIMARY) != GHOSTTY_TERMINAL_SCREEN_PRIMARY
+        var old = toldPlacements[isAlternate] ?? [:], now: [Placement: Int] = [:]
+        for (placement, image) in readImages() {
+            now[placement, default: 0] += 1
+            if let count = old[placement], count > 0 { old[placement] = count - 1 } else { sink.events.append(.image(image)) }
+        }
+        toldPlacements[isAlternate] = now
+        if ownDetails.count > 500, let graphics = self.graphics { ownDetails = ownDetails.filter { ghostty_kitty_graphics_image(graphics, $0.key) != nil } }
+    }
+
+    /// All pictures of this screen and its scrollback, from top to bottom.
+    public var images: [TerminalImage] {
+        lock.withLock { readImages() }.map(\.image).sorted { ($0.rows?.lowerBound ?? 0, $0.columns?.lowerBound ?? 0) < ($1.rows?.lowerBound ?? 0, $1.columns?.lowerBound ?? 0) }
+    }
+
+    /// The picture at a position; without a column any in the row.
+    public func image(row: Int, column: Int? = nil) -> TerminalImage? {
+        lock.withLock {
+            let all = readImages().map(\.image)
+            guard !all.isEmpty else { return nil }
+            // The last one lies on top.
+            if let image = all.last(where: { $0.rows?.contains(row) == true && (column == nil || $0.columns?.contains(column!) == true) }) { return image }
+            guard all.contains(where: { $0.rows == nil }) else { return nil }
+            for x in column.map({ [$0] }) ?? Array(0..<Int(sink.size.columns)) {
+                if let id = placeholderImage(ScreenPosition(row: row, column: x)), let image = all.first(where: { $0.id & 0xFF_FFFF == id }) { return image }
+            }
+            return nil
+        }
+    }
+
+    private func placeholderImage(_ position: ScreenPosition) -> UInt32? {
+        var ref = GhosttyGridRef(), raw: GhosttyCell = 0, code: UInt32 = 0, style = GhosttyStyle()
+        guard ghostty_terminal_grid_ref(terminal, point(position), &ref) == GHOSTTY_SUCCESS, ghostty_grid_ref_cell(&ref, &raw) == GHOSTTY_SUCCESS,
+              ghostty_cell_get(raw, GHOSTTY_CELL_DATA_CODEPOINT, &code) == GHOSTTY_SUCCESS, code == Self.placeholder,
+              ghostty_grid_ref_style(&ref, &style) == GHOSTTY_SUCCESS else { return nil }
+        switch ScreenColor(style.fg_color) {
+        case .palette(let index): return UInt32(index)
+        case .rgb(let r, let g, let b): return UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b)
+        default: return nil
+        }
+    }
+
+    /// The pixels of a picture, or nil when it is gone.
+    public func picture(_ id: UInt32) -> CGImage? {
+        let copy: (data: Data, width: Int, height: Int, format: GhosttyKittyImageFormat)? = lock.withLock {
+            guard let graphics, let image = ghostty_kitty_graphics_image(graphics, id), let pixels = imageValue(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS, GhosttyString()),
+                  let bytes = pixels.ptr, let width = imageValue(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, UInt32(0)),
+                  let height = imageValue(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT, UInt32(0)),
+                  let format = imageValue(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_FORMAT, GHOSTTY_KITTY_IMAGE_FORMAT_RGBA) else { return nil }
+            return (Data(bytes: bytes, count: pixels.len), Int(width), Int(height), format)
+        }
+        guard let copy, copy.width > 0, copy.height > 0 else { return nil }
+        var data = copy.data
+        var size = 4, space = PictureDecoder.space, alpha = CGImageAlphaInfo.last
+        switch copy.format {
+        case GHOSTTY_KITTY_IMAGE_FORMAT_RGB: (size, alpha) = (3, .none)
+        case GHOSTTY_KITTY_IMAGE_FORMAT_GRAY: (size, space, alpha) = (1, CGColorSpaceCreateDeviceGray(), .none)
+        case GHOSTTY_KITTY_IMAGE_FORMAT_GRAY_ALPHA:
+            data = Data(stride(from: 0, to: data.count - 1, by: 2).flatMap { [data[$0], data[$0], data[$0], data[$0 + 1]] })
+        default: break
+        }
+        guard data.count >= copy.width * copy.height * size, let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGImage(width: copy.width, height: copy.height, bitsPerComponent: 8, bitsPerPixel: size * 8, bytesPerRow: copy.width * size, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     // MARK: Callbacks

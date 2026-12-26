@@ -102,6 +102,9 @@ final class TerminalSession {
     private var statusReading = ExitStatusReading()
     private var statusTimer: Timer?
     private let started = Date()
+    private var newImages: [TerminalImage] = []
+    private var lastImage: (title: String, time: Date)?
+    private var isRecognizing = false
     private var settleTimer: Timer?
     private var firstChange: Date?
     private var suggestionTimer: Timer?
@@ -261,6 +264,11 @@ final class TerminalSession {
     private func handle(_ event: TerminalEvent) {
         switch event {
         case .bell: feedback(.bell)
+        case .image(let image):
+            // A video is one picture after another.
+            let isNext = lastImage?.title == image.title && Date().timeIntervalSince(lastImage!.time) < 1
+            if !isNext { newImages.append(image) }
+            lastImage = (image.title, Date())
         case .titleChanged(let text):
             title = text
             delegate?.sessionTitleChanged(self)
@@ -339,6 +347,8 @@ final class TerminalSession {
         let prompt = settings.speaksOutput ? spoken.filter { $0.kind == .prompt }.map(\.text).joined(separator: " ") : ""
         let status = statusMessage(prompt: prompt)
         if !settings.speaksOutput { spoken.removeAll { $0.kind != .reply } }
+        let hasImages = !newImages.isEmpty && settings.speaksOutput
+        tellImages(&spoken)
         if let status {
             // After the output, before the new prompt.
             let index = spoken.lastIndex { $0.kind != .prompt }.map { $0 + 1 } ?? 0
@@ -351,7 +361,7 @@ final class TerminalSession {
         watchSuggestion()
         let changedPlaces = readChangedPlaces()
         guard isActive else {
-            if !hasNews, spoken.contains(where: { $0.kind == .output }) {
+            if !hasNews, hasImages || spoken.contains(where: { $0.kind == .output }) {
                 hasNews = true
                 feedback(.otherTab)
             }
@@ -386,6 +396,53 @@ final class TerminalSession {
             sayItems()
         }
         for place in changedPlaces { speaker.say(place, .output, interrupting: false) }
+    }
+
+    /// New pictures, between the lines they stand between.
+    private func tellImages(_ spoken: inout [Spoken]) {
+        let images = newImages
+        newImages = []
+        guard settings.speaksOutput, !images.isEmpty else { return }
+        let current = engine.images
+        func add(_ text: String, at row: Int?) {
+            let index = spoken.firstIndex { line in line.kind == .prompt || (row != nil && line.row.map { $0 > row! } == true) } ?? spoken.count
+            spoken.insert(Spoken(text, .message), at: index)
+        }
+        if images.count > 5 { return add("\(images.count) images", at: nil) }
+        // Lines may have scrolled since.
+        for image in images { add(image.title, at: (current.first { $0.id == image.id } ?? image).rows?.lowerBound) }
+    }
+
+    /// The picture at the review cursor. Until that is moved it stands behind the output, so then
+    /// it is the last picture in the window.
+    var imageAtReview: TerminalImage? {
+        let here = review.position
+        if let image = engine.image(row: here.row, column: here.column) ?? engine.image(row: here.row) { return image }
+        guard !review.isPlaced else { return nil }
+        let visible = engine.visibleRows
+        return visible.reversed().lazy.compactMap { [engine] in engine.image(row: $0) }.first
+    }
+
+    /// Reads the text in the picture at the review cursor, on this Mac. Only when asked.
+    func recognizeImage() {
+        guard !isRecognizing else { return speaker.say("Still recognising") }
+        guard let image = imageAtReview else { return speaker.say("No image here") }
+        guard let picture = engine.picture(image.id) else { return speaker.say("The image is no longer there") }
+        isRecognizing = true
+        speaker.say("Recognising")
+        Task { [weak self] in
+            let content = try? await PictureReader.read(picture)
+            guard let self else { return }
+            isRecognizing = false
+            guard isActive else { return }
+            let words = SpokenText(settings)
+            var items = [SpeechItem(words.line(image.title), .message)]
+            guard let content else { return speaker.say(items + [SpeechItem("It could not be recognised", .message)], interrupting: false) }
+            if !content.subjects.isEmpty { items.append(SpeechItem("Probably shows: " + content.subjects.joined(separator: ", "), .message)) }
+            let lines = content.lines.map(words.line).filter { !$0.isEmpty }
+            items.append(SpeechItem(lines.isEmpty ? "No text found" : "Text:", .message))
+            speaker.say(items + lines.map { SpeechItem($0, .output) }, interrupting: false)
+        }
     }
 
     private func indented(_ line: Spoken, _ words: String) -> String {
