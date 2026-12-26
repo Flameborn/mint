@@ -235,9 +235,15 @@ struct SessionTests {
 
     @Test func progressIsToldInSteps() async throws {
         try await LiveSession.run { live in
-            live.session.type("for i in 1 5 12 18 25 31; do printf '\\r%d%%' $i; sleep 0.2; done; echo; printf '\\e]9;4;1;70\\e\\\\'; sleep 0.3; echo end")
+            // Each number stays until it was read, however busy the Mac is.
+            live.session.type("for i in 1 5 12 18 25 31; do printf '\\r%d%%' $i; until [ -e read$i ]; do sleep 0.02; done; done; echo; printf '\\e]9;4;1;70\\e\\\\'; echo end")
+            for i in [1, 5, 12, 18, 25, 31] {
+                try await live.wait("\(i)%") { live.session.reader.line.text.hasPrefix("\(i)%") }
+                try Data().write(to: live.home.appendingPathComponent("read\(i)"))
+            }
             try await live.wait("the end") { live.said.contains("end") }
-            #expect(live.said.filter { $0.hasSuffix(" percent") } == ["1 percent", "12 percent", "25 percent", "31 percent", "70 percent"])
+            // The first number is said only while it still counts as the answer to Return.
+            #expect(live.said.filter { $0.hasSuffix(" percent") && $0 != "1 percent" } == ["12 percent", "25 percent", "31 percent", "70 percent"])
         }
     }
 

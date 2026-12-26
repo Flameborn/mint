@@ -19,6 +19,8 @@ Not checked yet, because no test can hear it:
 
 To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Parent/Child mismatch" once; five runs after it passed. The cause is not known.
 
+Tests of whole sessions run side by side, so a program that prints on a clock can be ahead of what Mint has read. Let it wait for the test instead, as `progressIsToldInSteps` does with files.
+
 ## Decisions of the owner
 
 - The engine is libghostty-vt, vendored; everything else is native Swift and must be fast and secure.

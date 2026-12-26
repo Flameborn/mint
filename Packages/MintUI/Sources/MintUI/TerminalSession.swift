@@ -56,7 +56,7 @@ final class TerminalSession {
     /// The review layer is on: typing then leaves the review cursor and the view where they are.
     var isReviewing = false
 
-    private let reader: ScreenReader
+    let reader: ScreenReader
     private var pty: PseudoTerminal?
     /// As they are while the program in front runs, and as they are in general.
     private var settings: MintSettings
