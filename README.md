@@ -118,7 +118,7 @@ Anywhere:
 | Cmd+F, Cmd+Option+Left, Cmd+Option+Right | search, earlier, later match |
 | Cmd+Shift+Up, Cmd+Shift+Down | previous, next error or warning |
 | Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
-| Cmd+K | connect to a server from .ssh/config, or another (see [Servers](#servers)) |
+| Cmd+K | connect to a server from .ssh/config or Basil, or another (see [Servers](#servers)) |
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
@@ -153,6 +153,8 @@ A tab can be split into several panes, each with its own shell. A new pane start
 Mint reads the pane you are in. The others behave like tabs in the background: triggers, "Tell me when" and long commands still speak up.
 
 ## Servers
+
+Cmd+K lists the hosts in .ssh/config and the SFTP connections you saved in Basil. Mint only reads Basil's list and never changes it; ssh asks for passwords itself.
 
 When you log in with ssh in Fish, zsh or bash, Mint sends its shell scripts along, so prompts, commands, exit statuses and "read the output" work on the server as they do on your Mac. This works with zsh, bash and Fish 4 on the server; other shells start as usual. The scripts are temporary files that are deleted as the shell starts, and nothing is installed. ssh with a command, forwarding only or without a terminal stays as you typed it.
 

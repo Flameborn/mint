@@ -38,7 +38,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - An action key in the review cursor, with Shift a menu, "so you don't need to type as much if you choose to". On a folder it goes there in the shell. On a file it opens the default app, or the editor chosen in the settings when the output names a line. The menu always has the others.
 - The action key is Return in the review layer and Enter on the keypad, with Shift the menu. Back to the Cursor is Backspace and keypad Shift+0; a selection starts with R and keypad Shift+5.
 - Basil shows what Mint sends in its active pane, in the current tab.
-- Basil and Mint never share settings; each has its own.
+- Basil and Mint never share settings; each has its own. The one exception is servers.
+- The owner has no braille display, so braille output comes last and needs a tester.
 - Basil's command line runs in the background, as in Total Commander; only a key of its own runs a command in a terminal (Shift+Return in Basil).
 - Basil's Start menu runs commands for a terminal in the chosen one: Mint, WezTerm, iTerm2 or Terminal.
 - GitHub blocks `pull_request_target` in public repositories since 2026-12-02, so the Changelog workflow had stopped. The owner chose to do without that event instead of allowing it: `pull_request` checks the description with a token that can only read, and a push to master adds the entries of the pull requests it merged (`scripts/changelog-pr.py --push`). Basil does the same.
@@ -64,7 +65,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - It runs commands only at an empty prompt. Without the shell's marks it types them and leaves Return to the user. Names with control characters are never typed. The output of ssh is not looked up on this Mac.
 - After typing something for the user, the review layer goes off; after going to a folder it stays on.
 - Cmd+Return and Cmd+Shift+Return stay as action keys outside the layer; O is free again. Cmd+B, and B in the layer, show the shell's folder in Basil. M and Shift+M go to marked lines.
-- Cmd+K for servers, as in Basil. Hosts come from .ssh/config only (Include is followed, Match and wildcards are left out); connecting runs ssh in a new tab. Names that ssh would take as options are refused.
+- Cmd+K for servers, as in Basil. Hosts come from .ssh/config, then the SFTP connections saved in Basil, marked "from Basil" and read each time from its settings (never written; no passwords are there; its start folder is not used). Basil reads .ssh/config itself, so nothing goes the other way. (Include is followed, Match and wildcards are left out); connecting runs ssh in a new tab. Names that ssh would take as options are refused.
 - ssh takes Mint's scripts along by default (a setting). Fish, zsh and bash get an `ssh` function unless the user has one. The scripts travel in the login command, so there is no second connection or password question. The greeting of the server is printed by Mint's script, because sshd leaves it out then; "Last login" is not shown.
 - The action key on servers asks over ssh's own connection: `mint-ssh` makes ssh open a control socket in a private folder of the tab, or links to the one the user's configuration names. Only names in the line the cursor is on are asked for, when the key is pressed.
 - A file on a server opens as a copy on this Mac, up to 100 MB, marked as downloaded so macOS checks it. Copies are in the temporary folder, which macOS empties by itself. Changes are not sent back; the menu has "Edit on the Server", with vi unless an editor in the terminal is set.

@@ -52,3 +52,4 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Mint finds new versions on GitHub at launch and once a day, and says so; Check for Updates in the Mint menu shows what is new and installs it. Settings, Terminal turns the automatic check off.
 - Quick terminal: Ctrl+Shift+T brings up one terminal from any app while Mint runs, and the same key goes back to where you were. What runs in it goes on. Settings, Keys, "In every app" changes the key.
 - A guide of four short pages opens at the first launch: who speaks, reading the screen, the action key and finding everything else. It is read aloud with or without VoiceOver, and stays in the Help menu as Getting Started.
+- Cmd+K also lists the SFTP connections saved in Basil, with their user, port and key file.

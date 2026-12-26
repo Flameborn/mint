@@ -1,5 +1,5 @@
 import Foundation
-import MintCore
+@testable import MintCore
 import Testing
 
 @MainActor
@@ -110,7 +110,7 @@ struct HostsAndThemesTests {
     }
 
     @Test func loginsAreToldFromCommands() {
-        for login in ["ssh web", "ssh -p 22 me@web", "ssh -v -i key web"] { #expect(SSHHosts.isLogin(login), "\(login)") }
+        for login in ["ssh web", "ssh -p 22 me@web", "ssh -v -i key web", "ssh -i '/my keys/a' web", "ssh -i /my\\ keys/a web"] { #expect(SSHHosts.isLogin(login), "\(login)") }
         for other in ["ssh", "ssh web ls", "ssh -p 22 web make test", "ssh -V", "sshd web", "echo a"] { #expect(!SSHHosts.isLogin(other), "\(other)") }
     }
 
@@ -119,6 +119,28 @@ struct HostsAndThemesTests {
         #expect(SSHHosts.arguments(" me@web:22 ") == ["ssh", "-p", "22", "me@web"])
         #expect(SSHHosts.arguments("fe80::1") == ["ssh", "fe80::1"])
         for bad in ["-oProxyCommand=x", "", "a b", "a\nb", "web:x", ":22", "web:99999"] { #expect(SSHHosts.arguments(bad) == nil, "\(bad)") }
+    }
+
+    /// As Basil saves them, with things Mint must leave alone.
+    @Test func serversOfBasil() {
+        let home = URL(fileURLWithPath: "/Users/me")
+        func target(_ rest: String, _ service: String = "sftp") -> String { #"{"service":"\#(service)","authentication":{"automatic":{}},\#(rest)}"# }
+        let settings = Data("""
+        {"theme": "dark", "connections": [
+          {"id": "1", "name": "Shop", "target": \(target(#""host":"shop.example","user":"admin","port":2222,"path":"/srv""#))},
+          {"id": "2", "name": "", "target": {"service":"sftp","host":"10.0.0.1","authentication":{"keyFile":{"_0":"~/.ssh/my key"}}}},
+          {"id": "3", "name": "Drive", "target": \(target(#""host":"drive""#, "gdrive"))},
+          {"id": "4", "name": "Bad", "target": \(target(#""host":"web","user":"-oProxyCommand=x""#))},
+          {"id": "5", "name": "Bad", "target": \(target(#""host":"-oProxyCommand=x","user":"me""#))},
+          {"id": "6", "name": "New kind", "target": 5},
+          {"id": "7", "name": "Same as in the configuration", "target": \(target(#""host":"web""#))}
+        ]}
+        """.utf8)
+        let servers = BasilServers.read(settings, home: home)
+        #expect(servers.map(\.title) == ["Shop, admin at shop.example, port 2222, from Basil", "10.0.0.1, from Basil", "Same as in the configuration, web, from Basil"])
+        #expect(servers.prefix(2).map(\.arguments) == [["ssh", "-p", "2222", "admin@shop.example"], ["ssh", "-i", "/Users/me/.ssh/my key", "10.0.0.1"]])
+        #expect(BasilServers.merged([SSHHost(name: "web")], servers).map(\.name) == ["web", "Shop", "10.0.0.1"])
+        #expect(BasilServers.read(Data("no".utf8), home: home).isEmpty)
     }
 
     @Test func themes() throws {

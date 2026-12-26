@@ -219,6 +219,13 @@ enum ServerFiles {
 enum Basil {
     static var app: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.flameborn.basil") }
 
+    /// Its SFTP connections, read from its settings. Not with another home folder, which is a test's.
+    static func servers(home: URL) -> [SSHHost] {
+        guard home.standardizedFileURL.path == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path,
+              let settings = UserDefaults(suiteName: "com.flameborn.basil")?.data(forKey: "basil.settings") else { return [] }
+        return BasilServers.read(settings, home: home)
+    }
+
     /// Its active pane goes to the folder, or to the file in its folder. `failed` gets what to say.
     static func show(_ path: String, failed: @escaping @MainActor (String) -> Void) {
         guard let app else { return failed("Basil is not installed") }

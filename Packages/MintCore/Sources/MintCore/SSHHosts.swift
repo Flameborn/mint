@@ -1,17 +1,30 @@
 import Foundation
 
-/// A host named in ~/.ssh/config.
+/// A host named in ~/.ssh/config, or saved in Basil.
 public struct SSHHost: Equatable, Sendable {
     public var name: String
     public var hostName: String?
     public var user: String?
     public var port: Int?
+    /// The command that connects.
+    public var arguments: [String]
+    public var isFromBasil = false
+
+    init(name: String, hostName: String? = nil, user: String? = nil, port: Int? = nil, arguments: [String]? = nil, isFromBasil: Bool = false) {
+        self.name = name
+        self.hostName = hostName
+        self.user = user
+        self.port = port
+        // The name is enough: ssh reads the rest itself.
+        self.arguments = arguments ?? ["ssh", name]
+        self.isFromBasil = isFromBasil
+    }
 
     /// "web, admin at 10.0.0.1, port 2222"
     public var title: String {
         var address = [user, hostName].compactMap { $0 }.joined(separator: " at ")
         if hostName == nil, let user { address = "as \(user)" }
-        return ([name, address] + (port.map { ["port \($0)"] } ?? [])).filter { !$0.isEmpty }.joined(separator: ", ")
+        return ([name, address] + (port.map { ["port \($0)"] } ?? []) + (isFromBasil ? ["from Basil"] : [])).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -73,13 +86,14 @@ public enum SSHHosts {
     }
 
     /// What starts with a dash would be an option of ssh, and some options run programs.
-    private static func isSafe(_ name: String) -> Bool {
+    static func isSafe(_ name: String) -> Bool {
         !name.isEmpty && !name.hasPrefix("-") && !name.unicodeScalars.contains { $0.properties.generalCategory == .control || $0 == " " }
     }
 
     /// Whether a command line is ssh with a server's name last, and so no command for the server.
     public static func isLogin(_ command: String) -> Bool {
-        let words = command.split(separator: " ")
+        // Quoted and escaped spaces belong to a word.
+        let words = command.matches(of: /(?:'[^']*'|\\.|[^\s'\\])+/).map(\.output)
         guard words.count > 1, words[0] == "ssh", let last = words.last, !last.hasPrefix("-") else { return false }
         // Options before the name may have a value; anything else before it is the name.
         return !words.dropFirst().dropLast().enumerated().contains { index, word in !word.hasPrefix("-") && !words[index].hasPrefix("-") }

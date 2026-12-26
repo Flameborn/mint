@@ -50,13 +50,13 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Mint runs scripts that other apps hand it (`docs/other-apps.md`)
 - Basil's Start menu runs its terminal commands in Mint, when that is the chosen terminal
 - Shift+Return in Basil's command line runs the command in Mint, when that is the chosen terminal; Return stays in Basil, in the background
-- Each app keeps its own settings: nothing is shared
+- Each app keeps its own settings; only the list of servers is shared
 
 ## Later
 
 - **Terminal** (built: colour themes with a minimum contrast; the windows of last time; split panes): profiles, find and replace of keys sent, inline images (Kitty and iTerm2) with their descriptions, drawing with Metal if CoreText is ever too slow, ligatures
-- **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary; emoji and code reading): language detection; braille display output that follows the review cursor
-- **Servers** (built: a list of the hosts in .ssh/config; commands and exit statuses over SSH): tmux control mode, connections shared with Basil
+- **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary; emoji and code reading): language detection; braille display output that follows the review cursor (last: it needs someone with a display to test it)
+- **Servers** (built: a list of the hosts in .ssh/config and of Basil's connections; commands and exit statuses over SSH): tmux control mode
 - **Scripting**: Lua plugins like Basil's for triggers, commands and reading rules; AppleScript or Shortcuts
 - **Comfort** (built): updates inside the app, quick terminal on a global key, a guide at the first launch
 

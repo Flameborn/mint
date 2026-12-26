@@ -178,26 +178,30 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     // MARK: Servers
 
     func showServers() {
-        let hosts = SSHHosts.user(home: home)
+        let hosts = BasilServers.merged(SSHHosts.user(home: home), Basil.servers(home: home))
         guard !hosts.isEmpty else { return askServer() }
         ListPanel.show("Servers", hosts.map(\.title), over: window, actions: [
-            .init(title: "Connect") { [weak self] in self?.connect(hosts[$0].name) },
-            .init(title: "Connect Here", run: inThisPane { $0.connect(hosts[$1].name, here: true) }),
+            .init(title: "Connect") { [weak self] in self?.connect(hosts[$0].arguments) },
+            .init(title: "Connect Here", run: inThisPane { $0.connect(hosts[$1].arguments, here: true) }),
             .init(title: "Another Server...") { [weak self] _ in self?.askServer() },
         ])
     }
 
     private func askServer() {
-        TextPrompt.ask("Connect to which server?", "A name, user@name or user@name:port. The hosts in .ssh/config are listed here when there are any.",
+        TextPrompt.ask("Connect to which server?", "A name, user@name or user@name:port. The hosts in .ssh/config and the SFTP connections of Basil are listed here when there are any.",
                        button: "Connect", over: window) { [weak self] text in
             guard let text, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             self?.connect(text)
         }
     }
 
-    /// Runs ssh in a new tab, or at this prompt.
     func connect(_ server: String, here: Bool = false) {
         guard let arguments = SSHHosts.arguments(server) else { return session.speaker.say("That is not a server's name") }
+        connect(arguments, here: here)
+    }
+
+    /// Runs ssh in a new tab, or at this prompt.
+    func connect(_ arguments: [String], here: Bool = false) {
         let command = arguments.map(ShellQuoting.escape).joined(separator: " ")
         if here { if let problem = session.run(command) { session.speaker.say(problem) } } else { openWindow?(nil, window, command) }
     }
