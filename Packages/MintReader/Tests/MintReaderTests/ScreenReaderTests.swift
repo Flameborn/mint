@@ -141,6 +141,18 @@ struct TypingTests {
         #expect(r.after(.other, "\u{1b}[4G\u{1b}[K") == ["blank"])
     }
 
+    /// Fish shows inverse, zsh in a colour, which part of the command was searched for.
+    @Test func searchedHistoryReadsTheWholeCommand() {
+        let r = Reading(columns: 30, prompt)
+        _ = r.after(.character, "rea")
+        let line = "\u{1b}[H\u{1b}[4G\u{1b}[J"
+        #expect(r.after(.up, line + "\u{1b}[7mrea\(normal) doctor --json") == ["rea doctor --json"])
+        #expect(r.after(.up, line + "cat \u{1b}[7mrea\(normal)dme.txt") == ["cat readme.txt"])
+        #expect(r.after(.up, line + "\u{1b}[45mrea\(normal)d the whole of a line that wraps") == ["read the whole of a line that wraps"])
+        #expect(r.after(.down, line + "cat \u{1b}[7mrea\(normal)dme.txt") == ["cat readme.txt"])
+        #expect(r.after(.down, line + "rea") == ["rea"])
+    }
+
     @Test func rightPromptIsNotTyped() {
         let r = Reading(prompt + "\u{1b}7\u{1b}[55Gst 1\u{1b}8")
         #expect(r.after(.character, "a") == ["a"])

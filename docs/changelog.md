@@ -37,6 +37,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Folders open in Mint (`open -a Mint folder`), and files dropped or pasted become quoted names.
 - Symbols that a keyboard layout has on Option, such as @ on Option+V, are typed even where Option is Alt.
 - All keys can be changed in Settings, Keys.
+- Fixed: with part of a command typed, Up and Down in Fish read only that part instead of the whole command found in the history.
 - Fixed: with Option as Alt, Option with a letter (such as Option+E, Option+B or Option+F) typed the plain letter instead of doing what the shell binds to it. ([#1](https://github.com/Flameborn/mint/pull/1), thanks to [@johanntan](https://github.com/johanntan))
 - What you choose in fzf is read when it closes, and so is anything else that was printed while a full-screen program was open, with the prompt.
 - Neovim: the arrow keys read the line or character you move to, not the status line, and the tildes after the end of a file are not read.

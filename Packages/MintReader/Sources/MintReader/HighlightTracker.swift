@@ -11,9 +11,10 @@ public enum HighlightTracker {
         var text: String
     }
 
-    public static func movedTo(before: ScreenSnapshot, after: ScreenSnapshot) -> String? {
+    /// `start`: the first row that can hold an item. Rows above it are left out.
+    public static func movedTo(before: ScreenSnapshot, after: ScreenSnapshot, from start: Int = 0) -> String? {
         guard before.rows.count == after.rows.count else { return nil }
-        return byBackground(before, after) ?? byTextStyle(before, after)
+        return byBackground(before, after, from: start) ?? byTextStyle(before, after, from: start)
     }
 
     // MARK: Inverse or coloured background
@@ -36,9 +37,9 @@ public enum HighlightTracker {
         return result
     }
 
-    private static func byBackground(_ before: ScreenSnapshot, _ after: ScreenSnapshot) -> String? {
+    private static func byBackground(_ before: ScreenSnapshot, _ after: ScreenSnapshot, from start: Int) -> String? {
         let old = runs(before)
-        let new = runs(after).filter { !old.contains($0) && !isStatusLine($0, before, after) }
+        let new = runs(after).filter { $0.row >= start && !old.contains($0) && !isStatusLine($0, before, after) }
         guard !new.isEmpty else { return nil }
         // Best: the text was there already and only now got its highlight.
         let plain = before.plainBackground
@@ -129,11 +130,11 @@ public enum HighlightTracker {
         return nil
     }
 
-    private static func byTextStyle(_ before: ScreenSnapshot, _ after: ScreenSnapshot) -> String? {
+    private static func byTextStyle(_ before: ScreenSnapshot, _ after: ScreenSnapshot, from start: Int) -> String? {
         let old = before.rows.map(look), new = after.rows.map(look)
         /// Rows whose text stayed and whose look changed: one lost the highlight, one got it.
         let changed = new.indices.filter { i in
-            guard let a = old[i], let b = new[i], a.text == b.text else { return false }
+            guard i >= start, let a = old[i], let b = new[i], a.text == b.text else { return false }
             return a.style != b.style || a.hasPointer != b.hasPointer
         }
         guard changed.count == 2, let x = new[changed[0]], let y = new[changed[1]] else { return nil }

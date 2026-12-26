@@ -14,6 +14,9 @@ struct FishTests {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("mint-fish-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
+        let config = home.appendingPathComponent(".config/fish")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        try "set -g fish_color_search_match --reverse\n".write(to: config.appendingPathComponent("config.fish"), atomically: true, encoding: .utf8)
         let engine = TerminalEngine(columns: 80, rows: 24, scrollbackLines: 1000, version: "test")
         let launch = ShellLaunch(shell: fish, folder: home.path, version: "0",
                                  base: ["HOME": home.path, "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "USER": "x"])
@@ -53,6 +56,24 @@ struct FishTests {
 
         #expect(try await press(.other, "\u{15}") { !$0.isEmpty } == ["blank"])
         #expect(try await press(.up, "\u{1b}[A") { !$0.isEmpty } == ["echo hello"])
+        _ = try await press(.other, "\u{15}") { !$0.isEmpty }
+
+        // With something typed, Fish searches for it and highlights it in the command it found. The
+        // command it suggests already is left out.
+        for command in ["echo one two", "echo three"] {
+            for letter in command { _ = try await press(.character, String(letter)) { !$0.isEmpty } }
+            _ = try await press(.enter, "\r") { $0.count >= 2 }
+        }
+        for letter in "ech" { _ = try await press(.character, String(letter)) { !$0.isEmpty } }
+        for _ in 0..<50 where reader.suggestedCommand == nil {
+            try await Task.sleep(for: .milliseconds(20))
+            _ = reader.update()
+        }
+        #expect(reader.suggestedCommand == "echo three")
+        #expect(try await press(.up, "\u{1b}[A") { !$0.isEmpty } == ["echo one two"])
+        #expect(try await press(.up, "\u{1b}[A") { !$0.isEmpty } == ["echo hello"])
+        #expect(try await press(.down, "\u{1b}[B") { !$0.isEmpty } == ["echo one two"])
+        #expect(try await press(.down, "\u{1b}[B") { !$0.isEmpty } == ["ech"])
         _ = try await press(.other, "\u{15}") { !$0.isEmpty }
 
         // Tab lists the completions, then moves through them; Fish shows the chosen one inverse.

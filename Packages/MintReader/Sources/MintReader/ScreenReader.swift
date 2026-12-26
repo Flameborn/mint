@@ -458,7 +458,11 @@ public final class ScreenReader {
             chosenItems = chosenItems.suffix(20).filter { $0 != item } + [item]
             return [Spoken(item, .reply)]
         }
-        if settings.tracksHighlight, hidesCursor || (key != .character && key != .backspace), let item = HighlightTracker.movedTo(before: before, after: now) {
+        // A command line is no list: what is highlighted in it is what the history was searched for,
+        // or a selection. Completions stand below it.
+        let listStart = new.isMarked ? new.rows.upperBound : 0
+        if settings.tracksHighlight, hidesCursor || (key != .character && key != .backspace),
+           let item = HighlightTracker.movedTo(before: before, after: now, from: listStart) {
             return say(item)
         }
         if !new.isMarked, let said = listAnswer(key, before, now) { return said }
