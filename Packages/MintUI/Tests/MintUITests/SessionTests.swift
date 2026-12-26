@@ -84,10 +84,12 @@ struct SessionTests {
         try await LiveSession.run(s) { live in
             live.session.type("bindkey -s '^[e' 'echo al''tkey\\n'; echo bound")
             try await live.wait("the binding") { live.said.contains("bound") }
-            // Option+E is a dead key in the U.S. layout.
-            live.window.terminal.keyDown(with: try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0, windowNumber: 0, context: nil,
-                characters: "", charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 0x0E)))
+            // Option+E is a dead key in the U.S. layout. Which key types "e" depends on the layout.
+            let events = (0..<50).compactMap { code in
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0, windowNumber: 0, context: nil,
+                                 characters: "", charactersIgnoringModifiers: "e", isARepeat: false, keyCode: code)
+            }
+            live.window.terminal.keyDown(with: try #require(events.first { $0.characters(byApplyingModifiers: []) == "e" }))
             try await live.wait("the bound command") { live.said.contains("altkey") }
         }
     }
