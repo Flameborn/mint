@@ -38,8 +38,8 @@ public enum BuiltinCommands {
         add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.newTab() }
         registry.register(.init("window.quick", "Quick Terminal", menu: "Shell", everywhere: [key("t", [.control, .shift])]) { $0.runInApp?("window.quick") })
         add("profiles.show", "Open Profile...", ProfileCommands.menu, [key("p", [.command, .option])]) { $0.showProfiles() }
-        add("tmux.start", "Start or Attach tmux Here", "Shell") { $0.startTmux() }
-        add("tmux.detach", "Detach from tmux", "Shell") { $0.detachFromTmux() }
+        add("tmux.start", "Start or Attach tmux Here", "Shell", [key("t", [.command, .option])]) { $0.startTmux() }
+        add("tmux.detach", "Detach from tmux", "Shell", [key("t", [.command, .option, .shift])]) { $0.detachFromTmux() }
         add("servers.show", "Connect to Server...", "Shell", [key("k", .command)]) { $0.showServers() }
         add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }
         add("history.show", "Commands of This Pane...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }

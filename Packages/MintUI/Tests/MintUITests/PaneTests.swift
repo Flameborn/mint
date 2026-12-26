@@ -112,6 +112,8 @@ struct PaneTests {
             let window = live.window
             window.split(isRow: true)
             window.split(isRow: false)
+            // A shell that starts clears the lines below its prompt.
+            try await live.wait("all prompts") { window.panes.allSatisfy { $0.session.reader.line.isMarked } }
             for pane in window.panes { pane.session.engine.process("\u{1b}[41m\u{1b}[2J") }
             window.goToPane(.left)
             for pane in window.panes { pane.terminal.redrawAll() }

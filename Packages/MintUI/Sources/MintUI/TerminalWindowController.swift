@@ -564,7 +564,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
                 panes.append(new)
             }
             let size = sizes[id] ?? (80, 24)
-            new.session.attach(id, of: tmux.session.control, columns: size.0, rows: size.1, isOld: !tmux.session.isOpen)
+            new.session.attach(id, of: tmux.session.control, columns: size.0, rows: size.1, isOld: !tmux.session.isOpen, isRemote: tmux.session.isRemote)
         }
         let gone = panes.filter { pane in !ids.contains { $0 == tmuxPane(pane) } }
         panes.removeAll { pane in gone.contains { $0 === pane } }
@@ -725,7 +725,7 @@ extension TerminalWindowController: TerminalSessionDelegate {
     }
 
     func session(_ session: TerminalSession, startsTmux control: TmuxControl) -> TmuxSession? {
-        adoptTab == nil ? nil : TmuxSession(control: control, home: self, speaker: speaker)
+        adoptTab == nil ? nil : TmuxSession(control: control, home: self, speaker: speaker, isRemote: session.foregroundProgram != "tmux", usesScripts: effective.setsUpServers)
     }
 
     func session(_ session: TerminalSession, endedWithStatus status: Int, after seconds: TimeInterval) {

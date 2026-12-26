@@ -84,6 +84,8 @@ final class TerminalSession {
     private(set) var tmux: TmuxSession?
     /// This session is a pane of tmux.
     var tmuxPane: TmuxPane? { pty as? TmuxPane }
+    /// A pane of tmux on another machine, whose disk cannot be asked.
+    private var isRemoteTmux = false
     /// What was in the pane before is being fetched.
     private var isFilling = false
     /// As they are while the program in front runs, and as they are in general.
@@ -95,7 +97,7 @@ final class TerminalSession {
     /// `server` is the ssh it ran in, for a command on a server; the folder is then one there.
     private struct Running { var command: String, start: Date, folder: String?, server: pid_t?, plugin: PluginRun? }
     var runningCommand: String? { running?.command }
-    var isConnected: Bool { connection != nil }
+    var isConnected: Bool { connection != nil || isRemoteTmux }
     /// The ssh that runs here, while its server's shell tells of its own commands.
     private var connection: Running?
     private var historyBeforeServer = 0
@@ -188,7 +190,8 @@ final class TerminalSession {
     }
 
     /// Shows a pane of tmux. `isOld`: it was there before Mint, so what is in it is not read.
-    func attach(_ id: Int, of control: TmuxControl, columns: Int, rows: Int, isOld: Bool) {
+    func attach(_ id: Int, of control: TmuxControl, columns: Int, rows: Int, isOld: Bool, isRemote: Bool = false) {
+        isRemoteTmux = isRemote
         let pane = TmuxPane(id: id, control: control, engine: engine, columns: columns, rows: rows) { [weak self] in self?.received($0) }
         pty = pane
         isFilling = true
@@ -263,7 +266,7 @@ final class TerminalSession {
     /// Where a new window of this one starts: the shell's folder, when it is on this Mac.
     var localFolder: String? {
         // A server can have the name of this Mac.
-        guard connection == nil, let folder, let url = URL(string: folder), url.isFileURL || !folder.contains("://") else { return nil }
+        guard connection == nil, !isRemoteTmux, let folder, let url = URL(string: folder), url.isFileURL || !folder.contains("://") else { return nil }
         let host = url.host() ?? ""
         guard host.isEmpty || host == "localhost" || host == Self.hostName || host + ".local" == Self.hostName else { return nil }
         let path = url.path(percentEncoded: false)
@@ -842,7 +845,9 @@ final class TerminalSession {
 
     func links() -> [FoundLink] {
         let last = engine.totalRows
-        return LinkFinder.links(in: engine, rows: max(0, last - 2000)..<last, folder: localFolder).reversed()
+        return LinkFinder.links(in: engine, rows: max(0, last - 2000)..<last, folder: localFolder).reversed().filter {
+            if case .file = $0.target { !isRemoteTmux } else { true }
+        }
     }
 
     /// What the action key has here. Names count from the folder the command ran in, not from where
@@ -855,6 +860,7 @@ final class TerminalSession {
         // In a full-screen program there are no earlier commands to look at.
         let owner = engine.isAlternateScreen ? commands.last : command, headers = review.headersAbove
         let isOnServer = owner?.server != nil || (owner == nil && connection != nil)
+        if isRemoteTmux { return found(review.actions(ActionFinder(folders: [], isLocal: false), command: command?.command)) }
         guard isOnServer else {
             return found(review.actions(ActionFinder(command: owner?.command ?? "", folder: owner?.folder ?? localFolder, headers: headers), command: command?.command))
         }

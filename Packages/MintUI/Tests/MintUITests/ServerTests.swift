@@ -137,6 +137,14 @@ struct ServerTests {
             tabs[0].session.isActive = true
             tabs[0].session.type("echo $((6*7))")
             try await live.wait("the output") { live.said.contains("42") }
+            // Files of this Mac are not those of the server.
+            tabs[0].session.type("echo /etc/hosts https://example.com/x")
+            try await live.wait("the names") { live.said.contains { $0.contains("example") && !$0.contains("echo") } }
+            _ = tabs[0].session.review.moveLine(-1)
+            var found: [ActionTarget]?
+            tabs[0].session.actionsAtReview { found = $0?.all.map(\.target) }
+            #expect(found == [.address(URL(string: "https://example.com/x")!)] && tabs[0].session.localFolder == nil)
+            #expect(tabs[0].session.links().allSatisfy { if case .address = $0.target { true } else { false } })
             #expect(run("/usr/bin/pkill", ["-KILL", "-f", "ssh -F \(server.config)"]) == 0)
             try await live.wait("the end") { tabs.isEmpty && live.session.tmux == nil }
             #expect(live.said.contains { $0.hasPrefix("tmux has ended") }, "\(live.said)")

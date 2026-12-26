@@ -301,7 +301,7 @@ struct TerminalSettingsView: View {
                     Text("A new window").tag(LaunchWindows.new)
                     Text("The windows and tabs of last time, in their folders").tag(LaunchWindows.last)
                 }
-                Switch("Tell commands and exit statuses apart on servers (ssh)", $store.value.setsUpServers)
+                Switch("Tell commands and exit statuses apart on servers (ssh) and in tmux", $store.value.setsUpServers)
                 Picker("Option key", selection: $store.value.optionAsAlt) {
                     Text("Left is Alt, right types characters").tag(OptionAsAlt.left)
                     Text("Right is Alt, left types characters").tag(OptionAsAlt.right)

@@ -128,12 +128,13 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Recognise Image is Cmd+Option+I, and I in the review layer. Until the review cursor is moved it takes the last image in the window, since the cursor stands below what was printed. What the image shows is said in English, because macOS has no other names.
 - Not tried: images inside tmux, animated images, and by eye on a real screen. A test checks that an image is drawn the right way up.
 
-- tmux (control mode, `tmux -CC`): windows are tabs, panes are panes, and tmux decides their sizes. Mint's own commands use the session "mint", made when it is not there. Neither command has a key yet.
+- tmux (control mode, `tmux -CC`): windows are tabs, panes are panes, and tmux decides their sizes. Mint's own commands use the session "mint", made when it is not there. Cmd+Option+T starts or attaches, Cmd+Option+Shift+T detaches; both can be changed in Settings, Keys.
 - In a tmux tab Cmd+T makes a window of tmux, Cmd+N an ordinary window of Mint. Closing a tmux tab always asks, with Detach as the default; closing a pane asks only when a program runs in it. tmux tabs are not among the windows opened again at the next launch, and do not count when Mint asks about running programs.
 - When another program switches tmux's window or pane, Mint does not follow: the keys would move without the user. What Mint opened itself gets the keys.
 - The terminal where tmux was started takes no keys but Escape, which detaches.
 - Any program can print the sequence that starts control mode. So only numbers from it are sent back, never names, and Escape leaves within 3 seconds even if nothing answers.
-- zsh and bash inside tmux do not load Mint's scripts, so there output is told from commands without marks, and exit statuses are not told; Fish sends marks itself. Password prompts in tmux are not recognised: no "star", and no secure keyboard entry.
+- Windows and panes that Mint opens in tmux get its scripts as the command of that one pane (`TmuxShell`), never through tmux's options, and not when the user has a `default-command`. A session made within the last 10 seconds, with one plain shell, has that shell started again with them. ssh inside tmux is plain ssh. The setting for scripts on servers counts for tmux too.
+- In tmux on a server, names are not looked up: Mint has no connection of its own there, and this Mac's files are others. Password prompts in tmux are not recognised: no "star", and no secure keyboard entry.
 - Checked with the real tmux 3.8a, also over an ssh connection that was killed. Not tried: older versions, tabs on screen, dragging edges with the mouse, VoiceOver.
 
 ## Open questions

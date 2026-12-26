@@ -1,10 +1,16 @@
 # Runs on the server (see mint-ssh), with Mint's scripts in $d. They delete themselves when read.
+# Also in the tmux panes that Mint opens (see TmuxShell), then with MINT_TMUX set.
 SHELL="${SHELL:-/bin/sh}"
 export SHELL COLORTERM=truecolor
-printf '\033]133;C;cmdline_url=mint-remote-shell%%20%s\033\\' "${SHELL##*/}"
-# sshd leaves the greeting out when it runs a command.
-if [ ! -e "$HOME/.hushlogin" ]; then
-    for f in /run/motd.dynamic /etc/motd; do [ -r "$f" ] && cat "$f"; done
+if [ -n "$MINT_TMUX" ]; then
+    # MINT_SSH is of the terminal that tmux was first started in.
+    unset MINT_TMUX MINT_SSH MINT_CONTROL
+else
+    printf '\033]133;C;cmdline_url=mint-remote-shell%%20%s\033\\' "${SHELL##*/}"
+    # sshd leaves the greeting out when it runs a command.
+    if [ ! -e "$HOME/.hushlogin" ]; then
+        for f in /run/motd.dynamic /etc/motd; do [ -r "$f" ] && cat "$f"; done
+    fi
 fi
 case "${SHELL##*/}" in
     zsh)

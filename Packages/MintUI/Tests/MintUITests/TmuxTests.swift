@@ -105,10 +105,41 @@ struct TmuxTests {
             again.session.type("echo $((7*8))")
             try await live.wait("new output") { live.said.contains("56") }
             #expect(!live.said[before...].contains { $0.contains("42") })
+            // It has a shell of before, which is not started again.
+            #expect(self.screen(again.session).contains("42 caf\u{e9}"))
 
             // tmux ends by itself.
             _ = tmux(socket, "kill-server")
             try await live.wait("the end") { tabs.all.isEmpty && live.said.last(where: { $0.hasPrefix("tmux") })?.hasPrefix("tmux has ended") == true }
+        }
+    }
+
+    /// Mint's scripts are in the panes it opens, and gone from the disk; in others they are not.
+    @Test(arguments: ["/bin/zsh", "/bin/bash", "/opt/homebrew/bin/fish"].filter(FileManager.default.isExecutableFile)) func commandsAreToldApart(_ shell: String) async throws {
+        try await run { live, tabs, socket, attach in
+            let temporary = live.home.appendingPathComponent("temporary"), name = (shell as NSString).lastPathComponent
+            try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+            try "export MINE=profile; PS1='tm> '\n".write(to: live.home.appendingPathComponent(name == "zsh" ? ".zshrc" : ".bash_profile"), atomically: true, encoding: .utf8)
+            #expect(live.session.run("TMPDIR=\(temporary.path) " + attach.replacingOccurrences(of: "/bin/zsh", with: shell)) == nil)
+            try await live.wait("the first tab") { tabs.all.first?.session.tmuxPane?.shell == name }
+            let tab = try #require(tabs.all.first)
+            @MainActor func check(_ session: TerminalSession, _ code: Int) async throws {
+                session.isActive = true
+                try await live.wait("a marked prompt", seconds: 15) { session.reader.line.isMarked }
+                #expect(session.run("echo \"$MINE$ZDOTDIR$MINT_TMUX$MINT_SSH.\"; sh -c 'exit \(code)'") == nil)
+                try await live.wait("the status") { session.lastCommand?.status == code }
+                if name != "fish" { try await live.wait("the output") { live.said.contains { $0.hasPrefix("profile") && !$0.contains("mint") } } }
+                #expect(session.localFolder != nil)
+                try await live.wait("the next prompt") { session.reader.line.isMarked && session.runningCommand == nil }
+            }
+            try await check(tab.session, 3)
+            tab.split(isRow: false)
+            try await live.wait("a second pane") { tab.panes.count == 2 && tab.active.session !== tab.panes[0].session }
+            try await check(tab.session, 4)
+            tab.newTab()
+            try await live.wait("a second tab") { tabs.all.count == 2 }
+            try await check(tabs.all[1].session, 5)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path).filter { !$0.hasPrefix("fish") && !$0.hasPrefix("tmux") } == [])
         }
     }
 

@@ -39,7 +39,15 @@ final class TmuxSession {
     /// Set by the session it runs in.
     var onEnd: (() -> Void)?
 
-    init(control: TmuxControl, home: TerminalWindowController, speaker: Speaker) {
+    /// It runs on another machine: names in its output are not files of this Mac.
+    let isRemote: Bool
+    /// Starts a shell with Mint's scripts; empty when tmux is to start one its own way.
+    private var shell = ""
+    private let usesScripts: Bool
+
+    init(control: TmuxControl, home: TerminalWindowController, speaker: Speaker, isRemote: Bool, usesScripts: Bool) {
+        self.isRemote = isRemote
+        self.usesScripts = usesScripts
         self.control = control
         self.home = home
         self.speaker = speaker
@@ -84,7 +92,8 @@ final class TmuxSession {
     // MARK: Start and end
 
     private func start() {
-        ask(["display-message -p '#{version}'"]) { [weak self] blocks, _ in
+        // The time comes from tmux too: another machine's clock may be wrong.
+        ask(["display-message -p '#{version}'", "display-message -p '%s #{session_created} #{session_windows} #{window_panes} #{session_attached} #{pane_id} #{pane_start_command}'", "show-options -gqv default-command"]) { [weak self] blocks, _ in
             guard let self, !hasEnded else { return }
             // "3.8a", "next-3.9"
             let numbers = (text(blocks) ?? "").split { !$0.isNumber && $0 != "." }.first?.split(separator: ".").compactMap { Int($0) } ?? []
@@ -99,8 +108,21 @@ final class TmuxSession {
                 control.send("refresh-client -C \(size.columns),\(size.rows)")
             }
             control.send(TmuxPane.subscription)
+            // A command of the user's own for new windows stays.
+            if usesScripts, blocks?.count == 3, blocks![2].allSatisfy(\.isEmpty), let argument = TmuxShell.argument() {
+                shell = " " + argument
+                startAgain(String(decoding: blocks![1].first ?? Data(), as: UTF8.self))
+            }
             list(nil)
         }
+    }
+
+    /// A session that was made just now has one shell, which nobody has used: it starts again with Mint's scripts.
+    private func startAgain(_ state: String) {
+        let words = state.split(separator: " ", maxSplits: 6, omittingEmptySubsequences: false)
+        guard words.count == 7, let now = Int(words[0]), let created = Int(words[1]), (0...10).contains(now - created), words[2...4].allSatisfy({ $0 == "1" }),
+              let pane = TmuxControl.id(words[5], "%"), words[6].isEmpty else { return }
+        control.send("respawn-pane -k -t %\(pane) -c '#{pane_current_path}'\(shell)")
     }
 
     /// The windows as tmux has them; `new` are those told of since.
@@ -176,7 +198,7 @@ final class TmuxSession {
 
     /// A new tab beside this one, in the folder of its active pane.
     func openWindow(after window: Int) {
-        ask(["new-window -a -t @\(window) -c '#{pane_current_path}' -P -F '#{window_id}'"]) { [weak self] blocks, problem in
+        ask(["new-window -a -t @\(window) -c '#{pane_current_path}' -P -F '#{window_id}'\(shell)"]) { [weak self] blocks, problem in
             guard let self, !hasEnded else { return }
             guard let id = text(blocks).flatMap({ TmuxControl.id($0, "@") }) else { return speaker.say("tmux: \(problem)", interrupting: false) }
             wantedWindow = id
@@ -185,7 +207,7 @@ final class TmuxSession {
     }
 
     func split(_ pane: Int, isRow: Bool) {
-        ask(["split-window \(isRow ? "-h" : "-v") -t %\(pane) -c '#{pane_current_path}' -P -F '#{pane_id}'"]) { [weak self] blocks, problem in
+        ask(["split-window \(isRow ? "-h" : "-v") -t %\(pane) -c '#{pane_current_path}' -P -F '#{pane_id}'\(shell)"]) { [weak self] blocks, problem in
             guard let self, !hasEnded else { return }
             guard let id = text(blocks).flatMap({ TmuxControl.id($0, "%") }) else { return speaker.say("tmux: \(problem)", interrupting: false) }
             wantedPane = id
