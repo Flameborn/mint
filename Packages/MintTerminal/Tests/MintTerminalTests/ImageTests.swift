@@ -52,6 +52,53 @@ struct ImageTests {
         #expect(e.image(row: 1)?.name == "photo.png" && e.images.count == 1)
     }
 
+    /// Red, green and blue, each for some time.
+    static func movie(_ type: UTType, side: Int = 20, times: [Double] = [0.05, 0.1, 0.2], loops: Int = 0) -> Data {
+        let data = NSMutableData(), target = CGImageDestinationCreateWithData(data, type.identifier as CFString, times.count, nil)!
+        let isGIF = type == .gif, kind = isGIF ? kCGImagePropertyGIFDictionary : kCGImagePropertyPNGDictionary
+        CGImageDestinationSetProperties(target, [kind: [isGIF ? kCGImagePropertyGIFLoopCount : kCGImagePropertyAPNGLoopCount: loops]] as CFDictionary)
+        for (index, time) in times.enumerated() {
+            let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.setFillColor(red: index % 3 == 0 ? 1 : 0, green: index % 3 == 1 ? 1 : 0, blue: index % 3 == 2 ? 1 : 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            CGImageDestinationAddImage(target, context.makeImage()!, [kind: [isGIF ? kCGImagePropertyGIFDelayTime : kCGImagePropertyAPNGDelayTime: time]] as CFDictionary)
+        }
+        CGImageDestinationFinalize(target)
+        return data as Data
+    }
+
+    @Test(arguments: [UTType.gif, .png]) func moving(_ type: UTType) throws {
+        let e = engine(), told = images(e.process(iterm(Self.movie(type), name: "cat")).events), image = try #require(told.first)
+        #expect(told.count == 1 && image.title == "Animated image, cat, 20 by 20" && e.images == [image])
+        func color() throws -> [UInt8] { pixel(try #require(e.picture(image.id)), 5, 5).map { $0 > 200 ? 1 : $0 < 60 ? 0 : 9 } }
+        _ = e.nextFrame(all: true)
+        #expect(e.playAnimations(milliseconds: 1000) == 1050)
+        #expect(try color() == [1, 0, 0, 1])
+        #expect(e.playAnimations(milliseconds: 1050) == 1150)
+        #expect(try color() == [0, 1, 0, 1] && e.nextFrame()?.images?.count == 1)
+        #expect(e.playAnimations(milliseconds: 1100) == 1150 && e.nextFrame()?.images == nil)
+        #expect(e.playAnimations(milliseconds: 1150) == 1350)
+        #expect(try color() == [0, 0, 1, 1])
+        #expect(e.playAnimations(milliseconds: 1350) == 1400)
+        #expect(try color() == [1, 0, 0, 1])
+        // Other pixels are no other image.
+        #expect(images(e.process("more").events).isEmpty)
+        // Another terminal's still picture does not play.
+        #expect(engine().playAnimations(milliseconds: 0) == nil)
+    }
+
+    @Test func movingOnceAndTooLarge() throws {
+        let e = engine()
+        _ = e.process(iterm(Self.movie(.gif, loops: 1)))
+        var now: UInt64 = 0, steps = 0
+        while let next = e.playAnimations(milliseconds: now), steps < 50 { (now, steps) = (next, steps + 1) }
+        #expect(steps == 3 && now == 350, "\(steps), \(now)")
+        // Smaller, but as large on the screen: 40 pictures of 1000 by 1000 would be 160 MB.
+        let large = try #require(PictureDecoder.movement(Self.movie(.gif, side: 1000, times: Array(repeating: 0, count: 40))))
+        #expect(large.frames.count == 40 && (600..<700).contains(large.width) && large.frames[0].milliseconds == 100)
+        #expect(PictureDecoder.movement(Self.picture(10, 10)) == nil)
+    }
+
     /// However the bytes are cut into pieces, and with everything else in between unharmed.
     @Test func piecesAndOtherSequences() {
         let text = "a\u{1b}[1mb\u{1b}]1337;SetMark\u{7}c\u{1b}]1337;SetUserVar=x=eA==\u{1b}\\" + iterm(Self.picture(20, 20)) + "d\u{1b}]0;title\u{7}e\u{1b}]13"

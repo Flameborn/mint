@@ -9,6 +9,8 @@ public struct TerminalImage: Sendable, Equatable {
     /// In pixels.
     public var width: Int
     public var height: Int
+    /// It moves. Known only of iTerm2's protocol.
+    public var isAnimated = false
     /// The cells it covers, in rows of the whole buffer; nil when it stands where its placeholder characters are.
     public var rows: Range<Int>?
     public var columns: Range<Int>?
@@ -22,6 +24,6 @@ public struct TerminalImage: Sendable, Equatable {
         self.columns = columns
     }
 
-    /// "Image, photo.png, 800 by 600".
-    public var title: String { (["Image", name].compactMap(\.self) + ["\(width) by \(height)"]).joined(separator: ", ") }
+    /// "Image, photo.png, 800 by 600", "Animated image, cat.gif, 200 by 100".
+    public var title: String { ([isAnimated ? "Animated image" : "Image", name].compactMap(\.self) + ["\(width) by \(height)"]).joined(separator: ", ") }
 }

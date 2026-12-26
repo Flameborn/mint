@@ -142,6 +142,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var shell = ""
     public var fontName = "Menlo"
     public var fontSize = 14.0
+    /// Fonts made for it draw some characters in a row as one, such as an arrow for "->".
+    public var usesLigatures = false
     public var scrollbackLines = 50_000
     public var themeLight = TerminalTheme.standardLight.id
     public var themeDark = TerminalTheme.standardDark.id
@@ -222,6 +224,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.shell, \.shell, &s)
         read(.fontName, \.fontName, &s)
         read(.fontSize, \.fontSize, &s)
+        read(.usesLigatures, \.usesLigatures, &s)
         read(.scrollbackLines, \.scrollbackLines, &s)
         read(.optionAsAlt, \.optionAsAlt, &s)
         read(.programsMaySetClipboard, \.programsMaySetClipboard, &s)

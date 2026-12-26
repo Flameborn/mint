@@ -64,3 +64,6 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Shortcuts and AppleScript can control Mint: open terminals, run commands and use what they print, type text, and do any of Mint's own commands. In Shortcuts, search for Mint. How it works, with examples, is in docs/automation.md.
 - Cmd+Option+S lists the tmux sessions on this Mac, or on the server you are on: open one, make a new one or end one. In tmux's tabs it changes to another session.
 - In tmux's tabs on a server the action key finds files and folders too.
+- Animated images (GIF, PNG and WebP) move, and are announced once as "Animated image". They stand still when macOS is set to reduce motion.
+- Fonts with ligatures can join characters, such as an arrow for "->": Settings, Look. Off at first.
+- Text in many colours is drawn faster.

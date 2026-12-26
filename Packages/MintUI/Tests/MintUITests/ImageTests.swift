@@ -65,6 +65,91 @@ struct ImageTests {
         #expect(!live.said.contains { $0.hasPrefix("Image") })
     }
 
+    /// The window moves it on by itself, and it is told once.
+    @Test func animationsPlay() async throws {
+        try await LiveSession.run { live in
+            let data = NSMutableData(), target = try #require(CGImageDestinationCreateWithData(data, "com.compuserve.gif" as CFString, 2, nil))
+            CGImageDestinationSetProperties(target, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+            for ground in [NSColor.red, .blue] {
+                CGImageDestinationAddImage(target, Self.picture("", ground: ground), [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as CFDictionary)
+            }
+            #expect(CGImageDestinationFinalize(target))
+            try Data("\u{1b}]1337;File=inline=1:\((data as Data).base64EncodedString())\u{7}\n".utf8).write(to: live.home.appendingPathComponent("film"))
+            var isBlue: Bool? {
+                guard let image = live.session.engine.images.first, let picture = live.session.engine.picture(image.id) else { return nil }
+                return NSBitmapImageRep(cgImage: picture).colorAt(x: 5, y: 5).map { $0.blueComponent > $0.redComponent }
+            }
+            #expect(live.session.run("cat film; echo after") == nil)
+            try await live.wait("the image") { live.said.contains("after") }
+            // Nobody sees this window.
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(isBlue == false)
+            TerminalView.playsUnseen = true
+            defer { TerminalView.playsUnseen = false }
+            live.window.terminal.redrawAll()
+            for color in [true, false, true] { try await live.wait("the next picture") { isBlue == color } }
+            #expect(live.said.filter { $0 == "Animated image, 600 by 120" }.count == 1, "\(live.said)")
+        }
+    }
+
+    /// Characters that the font joins stay in their cells, whatever the width of the font's own.
+    @Test func ligatures() {
+        let times = CTFontCreateWithName("Hoefler Text" as CFString, 20, nil), menlo = CTFontCreateWithName("Menlo" as CFString, 13, nil), shaper = TextShaper()
+        #expect(shaper.glyphs(of: "fi", times).count == 1)
+        let plain = shaper.glyphs(of: "a->b", menlo)
+        #expect(plain.map(\.cell) == [0, 1, 2, 3] && plain.allSatisfy { abs($0.shift.x) < 0.01 && $0.shift.y == 0 })
+        #expect(shaper.glyphs(of: "a->b", menlo) == plain)
+    }
+
+    /// With and without ligatures a font without any looks the same.
+    @Test func ligaturesDrawTheSame() async throws {
+        try await LiveSession.run { live in
+            #expect(live.session.run("clear; printf 'plain a->b != c \\e[1mbold\\e[0m caf\u{e9} \u{4f60}x\\n'") == nil)
+            try await live.wait("the text") { live.said.contains { $0.contains("bold") } }
+            let view = live.window.terminal
+            @MainActor func shot() throws -> Data {
+                view.redrawAll()
+                let shot = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: shot)
+                return try #require(shot.tiffRepresentation)
+            }
+            let before = try shot()
+            var s = MintSettings()
+            s.usesLigatures = true
+            view.apply(s)
+            #expect(try shot() == before)
+        }
+    }
+
+    /// The foot of an L is at the bottom of its own cell, also behind a letter that is drawn in another way.
+    @Test func lettersStandInTheirCells() async throws {
+        try await LiveSession.run { live in
+            #expect(live.session.run("PS1=; clear; printf '\\n\\n\u{e9} L\\n'") == nil)
+            try await live.wait("the text") { live.session.engine.snapshot().rows[2].trimmedText == "\u{e9} L" }
+            for joined in [false, true] {
+                var s = MintSettings()
+                s.usesLigatures = joined
+                let view = live.window.terminal
+                view.apply(s)
+                view.redrawAll()
+                let shot = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: shot)
+                let scale = CGFloat(shot.pixelsWide) / view.bounds.width, ground = try #require(shot.colorAt(x: shot.pixelsWide - 3, y: shot.pixelsHigh - 3)?.usingColorSpace(.sRGB))
+                var marked: [CGPoint] = []
+                for y in 0..<Int(view.cell.height * 4 * scale) {
+                    for x in Int((4 + view.cell.width * 1.5) * scale)..<Int((4 + view.cell.width * 8) * scale) {
+                        guard let color = shot.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), abs(color.brightnessComponent - ground.brightnessComponent) > 0.4 else { continue }
+                        marked.append(CGPoint(x: (CGFloat(x) / scale - 4) / view.cell.width, y: (CGFloat(y) / scale - 4) / view.cell.height))
+                    }
+                }
+                // Column 2, row 2.
+                #expect(!marked.isEmpty && marked.allSatisfy { (1.95...3.05).contains($0.x) && (2...3).contains($0.y) })
+                let middle = ((marked.map(\.y).min() ?? 0) + (marked.map(\.y).max() ?? 0)) / 2
+                #expect(marked.count { $0.y > middle } > marked.count { $0.y < middle })
+            }
+        }
+    }
+
     /// Black or white letters without a ground.
     @Test func clearGrounds() async throws {
         for color in [NSColor.black, .white] {

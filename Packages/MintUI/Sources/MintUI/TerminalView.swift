@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import MintCore
 import MintReader
@@ -39,6 +40,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     private var cursor: (row: Int, column: Int, shape: TerminalEngine.Frame.CursorShape)?
     private var cursorColor = TerminalEngine.RGB(255, 255, 255)
     private var images: [TerminalEngine.FrameImage] = []
+    private var playTimer: Timer?
+    private var usesLigatures: Bool
+    private var shaper = TextShaper()
+    private var colors: [TerminalEngine.RGB: CGColor] = [:]
     private var pictures: [UInt32: (generation: UInt64, picture: CGImage?)] = [:]
     /// The size of a cell that the engine places pictures by.
     private var pixelCell = CGSize(width: 1, height: 1)
@@ -58,6 +63,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         optionAsAlt = settings.optionAsAlt
         themes = (settings.theme(dark: false), settings.theme(dark: true))
         minimumContrast = settings.minimumContrast
+        usesLigatures = settings.usesLigatures
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         // Else it paints over the panes next to it.
         clipsToBounds = true
@@ -81,8 +87,13 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         let new = Fonts(name: settings.fontName, size: settings.fontSize)
         if new.name != fonts.name || new.size != fonts.size {
             fonts = new
+            shaper = TextShaper()
             updateGrid()
             redrawAll()
+        }
+        if settings.usesLigatures != usesLigatures {
+            usesLigatures = settings.usesLigatures
+            needsDisplay = true
         }
     }
 
@@ -205,10 +216,39 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
                 pictures[image.id] = (image.generation, session.engine.picture(image.id))
             }
             needsDisplay = true
+            play()
         }
         if let cursor { setNeedsDisplay(rect(row: cursor.row)) }
         cursor = frame.cursor
         if let cursor { setNeedsDisplay(rect(row: cursor.row)) }
+    }
+
+    // MARK: Animations
+
+    /// Nothing moves for those who asked macOS for that, or where nobody can see it.
+    static var allowsMovement: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && AXAnimatedImagesEnabled() }
+    /// For tests, whose windows are never shown.
+    static var playsUnseen = false
+    private var showsMovement: Bool { !images.isEmpty && (Self.playsUnseen || Self.allowsMovement && window?.occlusionState.contains(.visible) == true) }
+
+    @objc private func play() {
+        playTimer?.invalidate()
+        playTimer = nil
+        guard showsMovement else { return }
+        let now = DispatchTime.now().uptimeNanoseconds / 1_000_000
+        guard let next = session.engine.playAnimations(milliseconds: now) else { return }
+        playTimer = .scheduledTimer(withTimeInterval: Double(max(next, now + 10) - now) / 1000, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.play() } }
+        screenChanged()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default, shared = NSWorkspace.shared.notificationCenter
+        center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        shared.removeObserver(self)
+        guard let window else { return play() }
+        center.addObserver(self, selector: #selector(play), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        shared.addObserver(self, selector: #selector(play), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
     private func rect(row: Int) -> NSRect {
@@ -270,11 +310,11 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
                   cells[end].background == cells[column].background { end += 1 }
             let look = cells[column], area = rect(row: row, column: column, width: end - column)
             if background, let color = look.background {
-                context.setFillColor(color.cg)
+                context.setFillColor(known(color))
                 context.fill(area)
             }
             if text, !look.style.flags.contains(.invisible) {
-                context.setFillColor(look.color.cg.copy(alpha: look.style.flags.contains(.faint) ? 0.6 : 1)!)
+                context.setFillColor(look.style.flags.contains(.faint) ? known(look.color).copy(alpha: 0.6)! : known(look.color))
                 drawText(cells[column..<end], area: area, in: context)
                 drawLines(look.style.flags, area: area, in: context)
             }
@@ -284,6 +324,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     private func drawText(_ cells: ArraySlice<TerminalEngine.FrameCell>, area: NSRect, in context: CGContext) {
         guard let flags = cells.first?.style.flags else { return }
+        if usesLigatures, cells.count > 1 { return drawShaped(cells, flags, area: area, in: context) }
         let font = fonts.font(bold: flags.contains(.bold), italic: flags.contains(.italic))
         let baseline = area.minY + fonts.ascent
         var glyphs: [CGGlyph] = [], points: [CGPoint] = []
@@ -299,18 +340,50 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
                 let line = CTLineCreateWithAttributedString(NSAttributedString(string: cell.text, attributes: [
                     .font: font, .init(kCTForegroundColorFromContextAttributeName as String): true,
                 ]))
+                context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
                 context.textPosition = point
                 CTLineDraw(line, context)
             }
         }
-        if !glyphs.isEmpty {
-            context.saveGState()
-            context.scaleBy(x: 1, y: -1)
-            context.textMatrix = .identity
-            CTFontDrawGlyphs(font, glyphs, points, glyphs.count, context)
-            context.restoreGState()
-            context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        draw(glyphs, at: points, font, in: context)
+    }
+
+    /// Making a colour takes longer than drawing a letter.
+    private func known(_ color: TerminalEngine.RGB) -> CGColor {
+        if let made = colors[color] { return made }
+        if colors.count > 20_000 { colors = [:] }
+        let made = color.cg
+        colors[color] = made
+        return made
+    }
+
+    private func draw(_ glyphs: [CGGlyph], at points: [CGPoint], _ font: CTFont, in context: CGContext) {
+        guard !glyphs.isEmpty else { return }
+        // It turns the points over with the glyphs. Set each time: a line drawn before leaves its place in it.
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        CTFontDrawGlyphs(font, glyphs, points, glyphs.count, context)
+    }
+
+    /// Words of plain characters are given to the font as a whole; everything else is drawn cell by cell.
+    private func drawShaped(_ cells: ArraySlice<TerminalEngine.FrameCell>, _ flags: ScreenStyle.Flags, area: NSRect, in context: CGContext) {
+        func isPlain(_ cell: TerminalEngine.FrameCell) -> Bool { cell.text.utf8.count == 1 && cell.text != " " }
+        let isBold = flags.contains(.bold), isItalic = flags.contains(.italic), font = fonts.font(bold: isBold, italic: isItalic)
+        var start = cells.startIndex, glyphs: [CGGlyph] = [], points: [CGPoint] = []
+        while start < cells.endIndex {
+            var end = start + 1
+            if isPlain(cells[start]) { while end < cells.endIndex, isPlain(cells[end]) { end += 1 } }
+            let x = area.minX + CGFloat(start - cells.startIndex) * fonts.cell.width
+            if end - start > 1 {
+                for glyph in shaper.glyphs(of: cells[start..<end].map(\.text).joined(), font, isBold: isBold, isItalic: isItalic) {
+                    glyphs.append(glyph.glyph)
+                    points.append(CGPoint(x: x + CGFloat(glyph.cell) * fonts.cell.width + glyph.shift.x, y: glyph.shift.y - area.minY - fonts.ascent))
+                }
+            } else {
+                drawText(cells[start..<end], area: NSRect(x: x, y: area.minY, width: fonts.cell.width, height: area.height), in: context)
+            }
+            start = end
         }
+        draw(glyphs, at: points, font, in: context)
     }
 
     private func drawLines(_ flags: ScreenStyle.Flags, area: NSRect, in context: CGContext) {
@@ -594,6 +667,42 @@ extension TerminalView: ImmediateSpeechHost {
         spokenMessage = element
         NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
         return true
+    }
+}
+
+/// Words as the font joins their characters ("->" as one arrow), kept as long as the font is.
+final class TextShaper {
+    struct Glyph: Equatable {
+        var glyph: CGGlyph
+        /// The cell of the word it belongs to, and how far from its start it is drawn.
+        var cell: Int
+        var shift: CGPoint
+    }
+
+    private struct Word: Hashable { var text: String, isBold: Bool, isItalic: Bool }
+    private var known: [Word: [Glyph]] = [:]
+
+    func glyphs(of text: String, _ font: CTFont, isBold: Bool = false, isItalic: Bool = false) -> [Glyph] {
+        let word = Word(text: text, isBold: isBold, isItalic: isItalic)
+        if let glyphs = known[word] { return glyphs }
+        // Output can have any number of different words.
+        if known.count > 5000 { known = [:] }
+        var letter = CGGlyph(), advance = CGSize.zero
+        CTFontGetGlyphsForCharacters(font, Array("M".utf16), &letter, 1)
+        CTFontGetAdvancesForGlyphs(font, .horizontal, &letter, &advance, 1)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .ligature: 1]))
+        var result: [Glyph] = []
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count), places = [CGPoint](repeating: .zero, count: count), cells = [CFIndex](repeating: 0, count: count)
+            CTRunGetGlyphs(run, CFRange(), &glyphs)
+            CTRunGetPositions(run, CFRange(), &places)
+            CTRunGetStringIndices(run, CFRange(), &cells)
+            // Cells are whole points wide, characters of the font may not be.
+            for i in 0..<count { result.append(Glyph(glyph: glyphs[i], cell: cells[i], shift: CGPoint(x: places[i].x - CGFloat(cells[i]) * advance.width, y: places[i].y))) }
+        }
+        known[word] = result
+        return result
     }
 }
 

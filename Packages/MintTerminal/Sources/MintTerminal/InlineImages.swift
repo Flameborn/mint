@@ -134,6 +134,8 @@ struct InlineImageFilter {
 struct InlineImage {
     var name: String?
     var png: Data
+    /// Of a picture that moves, the first one included.
+    var movement: Movement?
     /// Of the file, also when the picture was made smaller.
     var width: Int
     var height: Int
@@ -154,6 +156,7 @@ struct InlineImage {
         png = picture.png
         width = picture.width
         height = picture.height
+        movement = PictureDecoder.movement(data)
         name = values["name"].flatMap { Data(base64Encoded: $0) }.map { String(decoding: $0, as: UTF8.self) }.flatMap(Self.clean)
         columns = values["width"] ?? "auto"
         rows = values["height"] ?? "auto"
@@ -181,21 +184,43 @@ struct InlineImage {
             if wide * cellWidth * height <= high * cellHeight * width { r = nil } else { c = nil }
         }
         if c == nil, r == nil, width > screen.columns * cellWidth { c = screen.columns }
+        if let movement, c == nil, r == nil, movement.width != width { c = (width + cellWidth - 1) / cellWidth }
         c = c.map { min($0, screen.columns) }
         var control = "a=T,f=100,q=2,i=\(id)"
         if let c { control += ",c=\(c)" }
         if let r { control += ",r=\(r)" }
-        let text = Data(png.base64EncodedData())
-        var result = Data(), index = 0
+        guard let movement else { return Self.command(control, png) }
+        let size = "f=32,s=\(movement.width),v=\(movement.height)"
+        var result = Self.command(control.replacingOccurrences(of: "f=100", with: size), movement.frames[0].pixels)
+        for frame in movement.frames.dropFirst() { result += Self.command("a=f,q=2,i=\(id),X=1,z=\(frame.milliseconds),\(size)", frame.pixels, next: "a=f,") }
+        // The first picture has no time of its own until it is given one. One more than the times to play; 1 is for ever.
+        result.append(contentsOf: "\u{1b}_Ga=a,q=2,i=\(id),r=1,z=\(movement.frames[0].milliseconds)\u{1b}\\\u{1b}_Ga=a,q=2,i=\(id),s=3,v=\(movement.loops + 1)\u{1b}\\".utf8)
+        return result
+    }
+
+    /// In parts, as the protocol wants it; `next` begins those after the first.
+    private static func command(_ control: String, _ content: Data, next: String = "") -> Data {
+        let text = content.base64EncodedData()
+        var result = Data(capacity: text.count + text.count / 100 + 200), index = 0
         while index < text.count {
             let end = min(index + 4096, text.count)
-            result.append(contentsOf: "\u{1b}_G\(index == 0 ? control + "," : "")m=\(end < text.count ? 1 : 0);".utf8)
+            result.append(contentsOf: "\u{1b}_G\(index == 0 ? control + "," : next)m=\(end < text.count ? 1 : 0);".utf8)
             result.append(text[index..<end])
             result.append(contentsOf: "\u{1b}\\".utf8)
             index = end
         }
         return result
     }
+}
+
+/// The pictures of an animation, all of one size.
+struct Movement {
+    /// Four bytes for each pixel; the colours are not multiplied by the alpha.
+    var frames: [(pixels: Data, milliseconds: Int)]
+    var width: Int
+    var height: Int
+    /// 0 is for ever.
+    var loops: Int
 }
 
 private extension Int {
@@ -231,6 +256,55 @@ enum PictureDecoder {
         return CGImageDestinationFinalize(target) ? (result as Data, width, height) : nil
     }
 
+    /// All pictures of an animation together may take this much memory; larger ones are made smaller.
+    private static let mostMovement = 64_000_000
+    private static let mostFrames = 1000
+
+    /// Nil when it does not move, or is far too large to.
+    static func movement(_ data: Data) -> Movement? {
+        guard let (source, type, width, height) = open(data, types: [UTType.gif, .webP, .png].map(\.identifier)) else { return nil }
+        let count = CGImageSourceGetCount(source)
+        guard count > 1, count <= mostFrames else { return nil }
+        let scale = min(1, (Double(mostMovement) / Double(count * width * height * 4)).squareRoot())
+        let w = max(1, Int(Double(width) * scale)), h = max(1, Int(Double(height) * scale))
+        guard scale > 0.2 else { return nil }
+        let (kind, delay, exact, loop) = switch type {
+        case UTType.gif.identifier: (kCGImagePropertyGIFDictionary, kCGImagePropertyGIFDelayTime, kCGImagePropertyGIFUnclampedDelayTime, kCGImagePropertyGIFLoopCount)
+        case UTType.webP.identifier: (kCGImagePropertyWebPDictionary, kCGImagePropertyWebPDelayTime, kCGImagePropertyWebPUnclampedDelayTime, kCGImagePropertyWebPLoopCount)
+        default: (kCGImagePropertyPNGDictionary, kCGImagePropertyAPNGDelayTime, kCGImagePropertyAPNGUnclampedDelayTime, kCGImagePropertyAPNGLoopCount)
+        }
+        var frames: [(Data, Int)] = []
+        for index in 0..<count {
+            guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
+            var pixels = Data(count: w * h * 4)
+            let isDrawn = pixels.withUnsafeMutableBytes { bytes in
+                guard let start = bytes.baseAddress else { return false }
+                return draw(image, width: w, height: h, into: start.assumingMemoryBound(to: UInt8.self))
+            }
+            guard isDrawn else { return nil }
+            let values = (CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])?[kind] as? [CFString: Any]
+            let seconds = (values?[exact] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? values?[delay] as? Double ?? 0.1
+            // As browsers do: files that ask for no time at all mean a usual one.
+            frames.append((pixels, seconds < 0.015 ? 100 : Int(min(seconds, 60) * 1000)))
+        }
+        let all = (CGImageSourceCopyProperties(source, nil) as? [CFString: Any])?[kind] as? [CFString: Any]
+        return Movement(frames: frames, width: w, height: h, loops: (all?[loop] as? Int ?? 1).clamped(0, 10_000))
+    }
+
+    /// CoreGraphics multiplies the colours by the alpha; Kitty's pixels are not.
+    private static func draw(_ image: CGImage, width: Int, height: Int, into pixels: UnsafeMutablePointer<UInt8>) -> Bool {
+        let size = width * height * 4
+        memset(pixels, 0, size)
+        guard let context = CGContext(data: pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        for i in stride(from: 0, to: size, by: 4) where pixels[i + 3] != 0 && pixels[i + 3] != 255 {
+            let alpha = Int(pixels[i + 3])
+            for j in i..<i + 3 { pixels[j] = UInt8(min(255, Int(pixels[j]) * 255 / alpha)) }
+        }
+        return true
+    }
+
     /// The engine leaves PNG to its app. Set once, before the first engine is made.
     static let install: Void = {
         let decode: GhosttySysDecodePngFn = { _, allocator, bytes, count, out in
@@ -238,17 +312,9 @@ enum PictureDecoder {
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
             let width = image.width, height = image.height, size = width * height * 4
             guard let pixels = ghostty_alloc(allocator, size) else { return false }
-            memset(pixels, 0, size)
-            guard let context = CGContext(data: pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: PictureDecoder.space,
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            guard PictureDecoder.draw(image, width: width, height: height, into: pixels) else {
                 ghostty_free(allocator, pixels, size)
                 return false
-            }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            // CoreGraphics multiplies the colours by the alpha; Kitty's pixels are not.
-            for i in stride(from: 0, to: size, by: 4) where pixels[i + 3] != 0 && pixels[i + 3] != 255 {
-                let alpha = Int(pixels[i + 3])
-                for j in i..<i + 3 { pixels[j] = UInt8(min(255, Int(pixels[j]) * 255 / alpha)) }
             }
             out.pointee.width = UInt32(width)
             out.pointee.height = UInt32(height)

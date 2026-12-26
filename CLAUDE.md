@@ -59,7 +59,7 @@ One SwiftPM package per module, each depending only on those above it:
 
 ### Images
 
-`InlineImageFilter` takes iTerm2's images out of the bytes before the engine sees them; Kitty's are the engine's, which asks `PictureDecoder` for PNG. New placements become the event `.image`, put between the spoken lines by their row in `TerminalSession.tellImages`. An image covers rows without text; placeholder characters (U+10EEEE) are read as empty cells. `PictureReader` (Vision) runs only from the command `review.image`.
+`InlineImageFilter` takes iTerm2's images out of the bytes before the engine sees them; Kitty's are the engine's, which asks `PictureDecoder` for PNG. New placements become the event `.image`, put between the spoken lines by their row in `TerminalSession.tellImages`. An image covers rows without text; placeholder characters (U+10EEEE) are read as empty cells. Animations are the engine's: `TerminalView.play` keeps the time and asks `playAnimations` for the next picture. `PictureReader` (Vision) runs only from the command `review.image`.
 
 ### Shell integration
 

@@ -388,6 +388,7 @@ struct LookSettingsView: View {
                     ForEach(fonts, id: \.self) { Text($0).tag($0) }
                 }
                 Level(title: "Size", value: $store.value.fontSize, range: 8...48, step: 1) { "\(Int($0)) points" }
+                Switch("Join characters, such as an arrow for ->, if the font can (ligatures)", $store.value.usesLigatures)
             }
         }
         .formStyle(.grouped)

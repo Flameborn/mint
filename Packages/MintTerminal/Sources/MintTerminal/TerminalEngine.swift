@@ -79,7 +79,7 @@ public final class TerminalEngine: @unchecked Sendable {
     /// Pictures of iTerm2's protocol get IDs far from those that programs choose.
     private static let firstOwnImage: UInt32 = 0x4D69_0000
     private var ownImages = 0
-    private var ownDetails: [UInt32: (name: String?, width: Int, height: Int)] = [:]
+    private var ownDetails: [UInt32: (name: String?, width: Int, height: Int, isAnimated: Bool)] = [:]
     private struct Placement: Hashable { var image: UInt32, id: UInt32, generation: UInt64 }
     /// Those told already, of the normal and of the alternate screen.
     private var toldPlacements: [Bool: [Placement: Int]] = [:]
@@ -145,7 +145,7 @@ public final class TerminalEngine: @unchecked Sendable {
                 case .image(let image):
                     ownImages += 1
                     let id = Self.firstOwnImage + UInt32(ownImages % 0xFFFF)
-                    ownDetails[id] = (image.name, image.width, image.height)
+                    ownDetails[id] = (image.name, image.width, image.height, image.movement != nil)
                     write(image.kitty(id: id, screen: (Int(sink.size.columns), Int(sink.size.rows)), cell: (Int(sink.size.cell_width), Int(sink.size.cell_height))))
                 }
             }
@@ -683,7 +683,7 @@ public final class TerminalEngine: @unchecked Sendable {
             guard let handle = ghostty_kitty_graphics_image(graphics, id) else { continue }
             var image = TerminalImage(id: id, width: Int(imageValue(handle, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, UInt32(0)) ?? 0),
                                       height: Int(imageValue(handle, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT, UInt32(0)) ?? 0))
-            if let own = ownDetails[id] { (image.name, image.width, image.height) = own }
+            if let own = ownDetails[id] { (image.name, image.width, image.height, image.isAnimated) = own }
             var area = GhosttySelection(), start = GhosttyPointCoordinate(), end = GhosttyPointCoordinate()
             if ghostty_kitty_graphics_placement_rect(placements, handle, terminal, &area) == GHOSTTY_SUCCESS,
                ghostty_terminal_point_from_grid_ref(terminal, &area.start, GHOSTTY_POINT_TAG_SCREEN, &start) == GHOSTTY_SUCCESS,
@@ -702,7 +702,7 @@ public final class TerminalEngine: @unchecked Sendable {
         _ = ghostty_kitty_graphics_get(graphics, GHOSTTY_KITTY_GRAPHICS_DATA_GENERATION, &generation)
         guard generation != toldGeneration else { return }
         toldGeneration = generation
-        let isAlternate = value(GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, GHOSTTY_TERMINAL_SCREEN_PRIMARY) != GHOSTTY_TERMINAL_SCREEN_PRIMARY
+        let isAlternate = isOnAlternate
         var old = toldPlacements[isAlternate] ?? [:], now: [Placement: Int] = [:]
         for (placement, image) in readImages() {
             now[placement, default: 0] += 1
@@ -711,6 +711,26 @@ public final class TerminalEngine: @unchecked Sendable {
         toldPlacements[isAlternate] = now
         if ownDetails.count > 500, let graphics = self.graphics { ownDetails = ownDetails.filter { ghostty_kitty_graphics_image(graphics, $0.key) != nil } }
     }
+
+    /// Moves animations on to the picture that is due, and says when the next one is; nil when none plays.
+    /// The clock is the caller's, and must be the same one always.
+    public func playAnimations(milliseconds now: UInt64) -> UInt64? {
+        lock.withLock {
+            guard let graphics else { return nil }
+            var next: UInt64 = 0
+            guard ghostty_kitty_graphics_animation_tick(graphics, now, &next) == GHOSTTY_SUCCESS else { return nil }
+            var generation: UInt64 = 0
+            _ = ghostty_kitty_graphics_get(graphics, GHOSTTY_KITTY_GRAPHICS_DATA_GENERATION, &generation)
+            if generation != toldGeneration {
+                // The same images with other pixels are not new.
+                toldGeneration = generation
+                toldPlacements[isOnAlternate] = Dictionary(readImages().map { ($0.placement, 1) }, uniquingKeysWith: +)
+            }
+            return next
+        }
+    }
+
+    private var isOnAlternate: Bool { value(GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, GHOSTTY_TERMINAL_SCREEN_PRIMARY) != GHOSTTY_TERMINAL_SCREEN_PRIMARY }
 
     /// All pictures of this screen and its scrollback, from top to bottom.
     public var images: [TerminalImage] {
