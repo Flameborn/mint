@@ -8,6 +8,9 @@ import MintTerminal
 public final class ReviewCursor {
     let engine: TerminalEngine
     private var mark: TextMark?
+    /// Where the program's cursor was when this one was moved. A mark, because rows count anew when
+    /// the oldest lines of a full scrollback go.
+    private var cursorMark: TextMark?
     /// Where a selection was started.
     private var anchor: TextMark?
     public var settings: MintSettings
@@ -25,14 +28,19 @@ public final class ReviewCursor {
 
     /// Back to the program's cursor, which the review cursor follows until it is moved again.
     public func reset() {
-        if let mark { engine.release(mark) }
+        for old in [mark, cursorMark] { if let old { engine.release(old) } }
         mark = nil
+        cursorMark = nil
     }
 
+    /// Whether the program's cursor moved since this one was.
+    public var isLeftBehind: Bool { isPlaced && cursorMark.flatMap(engine.position) != engine.cursor }
+
     private func move(to position: ScreenPosition) {
-        let new = engine.mark(position)
-        if let mark { engine.release(mark) }
+        let new = engine.mark(position), cursor = engine.mark(engine.cursor)
+        for old in [mark, cursorMark] { if let old { engine.release(old) } }
         mark = new
+        cursorMark = cursor
     }
 
     private func row(_ index: Int) -> ScreenRow { engine.rows(index..<index + 1).first ?? ScreenRow(cells: []) }

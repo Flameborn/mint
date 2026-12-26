@@ -240,6 +240,10 @@ struct ReadingSettingsView: View {
                     Text("All coloured ones").tag(ColorReading.all)
                 }
             }
+            Section("Reviewing") {
+                Switch("The review cursor follows the cursor", $store.value.tracksCursor)
+                Text("Off, it stays where you put it while you type and programs print.").foregroundStyle(Color.primary.opacity(0.85))
+            }
             Section("Typing") {
                 Picker("Echo", selection: $store.value.keyEcho) {
                     Text("Nothing").tag(KeyEcho.none)

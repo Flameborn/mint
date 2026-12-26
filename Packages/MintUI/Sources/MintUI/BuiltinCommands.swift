@@ -97,7 +97,7 @@ public enum BuiltinCommands {
             if $0.isReviewing {
                 $0.answer("Review on, \($0.session.review.line())")
             } else {
-                $0.session.review.reset()
+                if $0.settingsValue.tracksCursor { $0.session.review.reset() }
                 $0.answer("Review off")
             }
         }
@@ -129,6 +129,12 @@ public enum BuiltinCommands {
         add("review.toCursor", "Back to the Cursor", "Review", [pad("0", .shift)], review: [KeyChord(.backspace)]) {
             $0.session.review.reset()
             $0.answer($0.session.review.line())
+        }
+        add("review.track", "Review Cursor Follows the Cursor", "Review", [key("r", [.command, .option])], review: [key("o")]) {
+            $0.settingsValue.tracksCursor.toggle()
+            let isOn = $0.settingsValue.tracksCursor
+            if isOn { $0.session.review.reset() }
+            $0.answer(isOn ? "Cursor tracking on, \($0.session.review.line())" : "Cursor tracking off")
         }
         add("review.style", "Colours and Style", "Review", [pad("0")], review: [key("a")]) { $0.session.speaker.say($0.session.review.style()) }
         add("review.place", "Position", "Review", [pad(".")], review: [key("w")]) { $0.session.speaker.say($0.session.review.place()) }

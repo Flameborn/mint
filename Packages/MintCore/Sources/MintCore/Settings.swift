@@ -125,6 +125,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var saysCapitals = true
     /// Follows the highlighted item of menus and lists by its colours.
     public var tracksHighlight = true
+    /// The review cursor goes to the program's cursor whenever that moves. Off, it stays where it was put.
+    public var tracksCursor = true
     public var speaksSuggestions = true
     /// How long typing has to pause before a suggestion is spoken, in seconds.
     public var suggestionDelay = 0.5
@@ -219,6 +221,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.setsUpServers, \.setsUpServers, &s)
         read(.saysCapitals, \.saysCapitals, &s)
         read(.tracksHighlight, \.tracksHighlight, &s)
+        read(.tracksCursor, \.tracksCursor, &s)
         read(.speaksSuggestions, \.speaksSuggestions, &s)
         read(.suggestionDelay, \.suggestionDelay, &s)
         read(.usesCompletionList, \.usesCompletionList, &s)

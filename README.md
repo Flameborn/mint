@@ -10,7 +10,7 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 - **Colour tracking.** Many programs show the chosen item of a menu only by its colour. Mint compares colours before and after a key and reads the item that got the highlight.
 - **Fish.** Suggestions are announced with a sound and then the whole command, and are never confused with what you typed. Moving through the completions reads each one. zsh and bash work as well, with their integration loaded by Mint itself; your own configuration files are not changed.
 - **Exit status.** Failed commands say their status by themselves, unless your prompt already shows it. Cmd+E reads the last command, its status and how long it took.
-- **An action key.** Point the review cursor at something in the output and press O in the review layer, or Cmd+Return. A folder: the shell goes there. A file: it opens, at its line in your editor if the output names one. An address opens, an earlier command is typed again, a commit is shown. With Shift a menu has everything else, such as Show in Basil, a new tab there, or typing or copying the path. It knows the names that `ls`, Git, grep and compilers print, also from a folder you have left since.
+- **An action key.** Point the review cursor at something in the output and press Return in the review layer, or Cmd+Return. A folder: the shell goes there. A file: it opens, at its line in your editor if the output names one. An address opens, an earlier command is typed again, a commit is shown. With Shift a menu has everything else, such as Show in Basil, a new tab there, or typing or copying the path. It knows the names that `ls`, Git, grep and compilers print, also from a folder you have left since.
 - **Completions as a list.** After Tab, Up and Down go through the completions ("git status, Show the working tree status, 2 of 3"), Return takes one, Escape closes the list. Any letter goes back to the shell.
 - **Links, search, history.** Lists of the links and files on the screen and of the tab's commands, each filtered by typing; search in the scrollback.
 - **Sounds, triggers and watching.** A sound or words for events such as the bell or a long command that ended. Triggers do things when a line matches. Or ask once: tell me when it ends, when it prints this, when it is quiet.
@@ -99,6 +99,7 @@ Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While
 | P, N | previous, next command |
 | Return, Shift+Return | open or go to what is here, a menu of all actions |
 | Backspace | back to the cursor |
+| O | the review cursor follows the cursor, or stays where you put it |
 | M, Shift+M | previous, next line that a trigger marked |
 | B | show the shell's folder in Basil |
 | L, H | links, commands of this pane |
@@ -128,6 +129,7 @@ Anywhere:
 | keys of your own | send a command with Return (Settings, Keys, "Keys that send a command of yours") |
 | Cmd+Option+T, Cmd+Option+Shift+T | start or attach tmux here, detach from it (see [tmux](#tmux)) |
 | Cmd+Option+S | the tmux sessions here: open one, make one, end one |
+| Cmd+Option+R | the review cursor follows the cursor, or stays where you put it |
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |

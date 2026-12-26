@@ -36,6 +36,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - In full-screen programs, read, follow or silence one part of the screen. Tables can be read cell by cell, and up to nine places marked and read when they change.
 - Folders open in Mint (`open -a Mint folder`), and files dropped or pasted become quoted names.
 - Symbols that a keyboard layout has on Option, such as @ on Option+V, are typed even where Option is Alt.
+- Cursor tracking (Cmd+Option+R, O in the review layer, or Settings, Reading): on, the review cursor goes to the cursor whenever that moves, as when you type or a program prints. Off, it stays where you put it.
 - All keys can be changed in Settings, Keys.
 - The categories of the settings are a list at the side: Up and Down change the page at once. VoiceOver finds the page right beside it, without a group to enter first, and each language added under Voice is one group.
 - Keys of your own can send a command with Return: Settings, Keys, "Keys that send a command of yours". The commands are also in the menu My Commands.

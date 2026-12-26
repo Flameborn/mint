@@ -163,7 +163,7 @@ enum TargetActions {
     static func type(_ text: String, _ window: TerminalWindowController) -> String {
         if let problem = window.session.insertText(text) { return problem }
         window.isReviewing = false
-        window.session.review.reset()
+        if window.settingsValue.tracksCursor { window.session.review.reset() }
         return ""
     }
 }

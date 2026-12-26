@@ -413,6 +413,7 @@ final class TerminalSession {
         firstChange = nil
         checkProgram()
         let printed = reader.update()
+        trackCursor()
         tellPlugins(printed)
         var spoken = applyTriggers(printed)
         let prompt = settings.speaksOutput ? spoken.filter { $0.kind == .prompt }.map(\.text).joined(separator: " ") : ""
@@ -468,6 +469,13 @@ final class TerminalSession {
             sayItems()
         }
         for place in changedPlaces { speaker.say(place, .output, interrupting: false) }
+    }
+
+    /// The review cursor goes along when the program's cursor moved, but does not break off a selection.
+    private func trackCursor() {
+        guard settings.tracksCursor, review.isLeftBehind, !review.isSelecting else { return }
+        review.reset()
+        engine.scroll(.bottom)
     }
 
     /// New pictures, between the lines they stand between.
@@ -1224,7 +1232,7 @@ final class TerminalSession {
         suggestionTimer?.invalidate()
         if settings.keysStopSpeech { speaker.stop() }
         if !isReviewing {
-            review.reset()
+            if settings.tracksCursor { review.reset() }
             engine.scroll(.bottom)
         }
         if kind == .enter {

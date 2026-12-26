@@ -59,12 +59,14 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Previous and next word in the review stay in the line, as characters do.
 - Cmd+S turns the reading of new output on and off, and says only "Speech on" or "Speech off". (Q in the review layer stays, because S is the exit status there.)
 - Keys can be defined that send a command with Return.
+- Cursor tracking can be turned on and off, as in TDSR. On, the review cursor goes to the line of the cursor and follows it; off, it moves freely, also while new text is printed.
 - The settings are as in Basil: a sidebar of categories instead of the row of radio buttons, no group around the page, and one group for each added language, not one for each control.
 
 ## Decided by Claude (change if wrong)
 
 - The review layer's design: Cmd+R or keypad Clear turns it on, Escape off. All keys are in `BuiltinCommands.swift`.
-- Typing puts the review cursor back to the program's cursor and scrolls down, but not while the review layer is on.
+- Cursor tracking is on at first, for all windows, and is kept. Its keys are Cmd+Option+R and O in the review layer. On, it follows also in the review layer, whenever the program's cursor moved, but not during a selection. Off, typing and leaving the review layer keep the place too; only Back to the Cursor goes there. Until it is first moved, the review cursor is at the cursor either way.
+- Typing scrolls down, but not while the review layer is on.
 - Ctrl+Page Down goes to the last line, not to the first line of the last screen. On the keypad, Shift+Minus and Shift+Plus are top and bottom of the screen.
 - Current line, word and character (with spelling) have no keys in the layer; they are on the keypad and can be given keys in Settings.
 - A number in the prompt counts as the exit status when it was not there after the last command that succeeded; signal names count too. A right-hand prompt is not read, so a status shown only there is said.

@@ -94,6 +94,7 @@ public final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     public func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let id = item.representedObject as? CommandID else { return true }
         if id == "review.toggle" { item.state = controller?.isReviewing == true ? .on : .off }
+        if id == "review.track" { item.state = controller?.settingsValue.tracksCursor == true ? .on : .off }
         if id == "speech.quiet" { item.state = controller?.session.isQuiet == false ? .on : .off }
         if id == "app.checkForUpdates", let updateTitle { item.title = updateTitle() }
         return controller != nil || BuiltinCommands.isAppCommand(id) || ["window.close", "edit.copy", "edit.paste"].contains(id)
