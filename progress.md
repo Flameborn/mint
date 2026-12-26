@@ -43,6 +43,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 
 ## Decided by Claude (change if wrong)
 
+- The views of the settings tabs have no accessibility label. It made each a named group around the form's scroll area, so VoiceOver had to interact twice. Once is enough now, checked with VoiceOver.
+- Settings, Sounds: the controls carry the event in their names ("Bell, sound", "Bell, words") instead of standing in named groups. `SettingsTests` checks that no group in the settings has a name. Checked with VoiceOver.
 - The review layer's design: Cmd+R or keypad Clear turns it on, Escape off. All keys are in `BuiltinCommands.swift`.
 - Typing puts the review cursor back to the program's cursor and scrolls down, but not while the review layer is on.
 - Ctrl+Page Down goes to the last line, not to the first line of the last screen. On the keypad, Shift+Minus and Shift+Plus are top and bottom of the screen.
