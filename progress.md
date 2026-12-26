@@ -97,6 +97,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - "Working" is said once for each command, with the words beside the spinner; later only new words, at most every 2 seconds. The Progress setting "none" turns it off too.
 - A position is a percentage, sizes ("1.2/5.5 MB") or, beside a bar, counts ("3/10"). A finished line keeps its words and loses only the bar; a page of a full-screen program is read whole. Checked with npm, Homebrew, pip and curl on 2026-12-26; cargo, tqdm and wget only by their usual lines.
 - The arrow before headings ("==>") is not read, except when all symbols are.
+- Updates work as in Basil (its updater, its checks, Release builds only by themselves), with one difference: an automatic check opens no window, because Return typed for the shell would install the update and end the shells. It is said once, and the item in the Mint menu then reads "Update to Mint 0.2.0...". Tested with made-up releases and small test apps; a real update can be tried only once Mint has two releases.
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.

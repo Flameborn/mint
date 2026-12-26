@@ -140,6 +140,11 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var colorPitch: ColorReading = .none
     public var programRules: [ProgramRule] = []
     public var triggers: [Trigger] = []
+    // Updates
+    /// Asks GitHub at launch and once a day.
+    public var checksForUpdates = true
+    /// The version that was skipped.
+    public var skippedUpdate: String?
     // Keys
     public var keyBindings: [KeyBindingOverride] = []
 
@@ -193,6 +198,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.colorPitch, \.colorPitch, &s)
         read(.programRules, \.programRules, &s)
         read(.triggers, \.triggers, &s)
+        read(.checksForUpdates, \.checksForUpdates, &s)
+        read(.skippedUpdate, \.skippedUpdate, &s)
         read(.keyBindings, \.keyBindings, &s)
         s.suggestionDelay = s.suggestionDelay.clamped(to: 0.1...5)
         s.completionDelay = s.completionDelay.clamped(to: 0...3)

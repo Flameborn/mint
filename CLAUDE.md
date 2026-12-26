@@ -44,6 +44,7 @@ One SwiftPM package per module, each depending only on those above it:
 | `MintTerminal` | `TerminalEngine` (the only code that calls the C engine), `PseudoTerminal`, `ShellLaunch` and the zsh and bash integration scripts |
 | `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `LineMeter` (spinners and progress bars), `ActionFinder`, `TriggerSet`, `SpokenText`, `Indentation`, `StyleNames` |
 | `MintSpeech` | `Speaker`, `SpeechQueue`, `SoundPlayer`, the two voices, `Announcement` (from Basil) |
+| `MintUpdates` | `UpdateFeed`, `UpdateInstaller` (from Basil): the newest GitHub release, its checks and its installation |
 | `MintUI` | `TerminalSession`, `TerminalView`, windows, `BuiltinCommands`, `ListPanel` (every list window), menus, settings |
 | `App/` | `AppDelegate` and the UI test fixture |
 
@@ -93,6 +94,10 @@ Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, mes
 - No announcement priority interrupts VoiceOver's reading of a focused element. `Announcement.postImmediately` moves the accessibility focus to an element that has the message as its label (`ImmediateSpeechHost`), which does. Medium announcements cut each other off, so `VoiceOverVoice` spaces them by an estimated reading time.
 - Commands are run from `performKeyEquivalent` before the menu sees the key, because VoiceOver reads a menu item's title when its key is pressed.
 - In settings use `ControlLabel` with an `accessibilityLabel` on the control, so VoiceOver stops once. Use steppers, not sliders (sliders fail the audit).
+
+### Updates
+
+`UpdateCoordinator` in MintUI. An automatic check (Release builds only) never opens a window, because a key typed for the shell would answer it: it speaks and renames the menu item. Modal windows opened from a task go through `outsideTheQueue`, or they would hold up the main queue and with it every terminal.
 
 ### Security
 

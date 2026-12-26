@@ -49,3 +49,4 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Spinners of npm, Homebrew and others are not read: Mint says "Working" once, with what is being done when the program tells.
 - Progress bars are told every ten percent without their symbols, also those of curl, pip, Homebrew and others that show sizes instead of percentages.
 - Lines with a percentage are read whole in full-screen programs, no longer only the number.
+- Mint finds new versions on GitHub at launch and once a day, and says so; Check for Updates in the Mint menu shows what is new and installs it. Settings, Terminal turns the automatic check off.

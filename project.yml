@@ -13,6 +13,7 @@ packages:
   MintTerminal: { path: Packages/MintTerminal }
   MintReader: { path: Packages/MintReader }
   MintSpeech: { path: Packages/MintSpeech }
+  MintUpdates: { path: Packages/MintUpdates }
   MintUI: { path: Packages/MintUI }
 
 targets:
@@ -75,6 +76,7 @@ targets:
       - package: MintTerminal
       - package: MintReader
       - package: MintSpeech
+      - package: MintUpdates
       - package: MintUI
 
   MintUITests:

@@ -10,6 +10,8 @@ import MintReader
 /// ask for things (S for the exit status). No other key does anything.
 @MainActor
 public enum BuiltinCommands {
+    /// The menu named after the app, which has other items too.
+    public static let appMenu = "Mint"
     public static let menus = ["Shell", "Tabs", "Panes", "Edit", "Review", "Screen", "Speech", "Watch"]
 
     public static func register(in registry: MintCommands) {
@@ -19,6 +21,8 @@ public enum BuiltinCommands {
         }
         func pad(_ key: String, _ modifiers: KeyChord.Modifiers = []) -> KeyChord { KeyChord(.numpad(key), modifiers) }
         func key(_ character: String, _ modifiers: KeyChord.Modifiers = []) -> KeyChord { KeyChord(.character(character), modifiers) }
+
+        add("app.checkForUpdates", "Check for Updates...", appMenu) { $0.checkForUpdates?() }
 
         // Shell
         add("window.new", "New Window", "Shell", [key("n", .command)]) { $0.openWindow?($0.session.localFolder, nil, nil) }

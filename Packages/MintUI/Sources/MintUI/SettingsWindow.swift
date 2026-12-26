@@ -275,6 +275,11 @@ struct TerminalSettingsView: View {
                                                  set: { store.value.scrollbackLines = $0.clamped(to: 0...10_000_000) }), format: .number)
                 }
             }
+            Section("Updates") {
+                Switch("Check for updates of Mint automatically", $store.value.checksForUpdates)
+                Text("At launch and once a day, Mint asks GitHub for its newest version. Nothing is installed without asking you.")
+                    .foregroundStyle(Color.primary.opacity(0.85))
+            }
             Section("Security") {
                 Picker("Secure keyboard entry", selection: $store.value.secureKeyboardEntry) {
                     Text("Off").tag(SecureKeyboardEntry.off)

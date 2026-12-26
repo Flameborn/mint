@@ -3,6 +3,7 @@ import MintCore
 import MintSpeech
 import MintTerminal
 import MintUI
+import MintUpdates
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -11,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let speaker: Speaker
     private let sounds = SoundPlayer()
     private let menu: MainMenu
+    private let updates: UpdateCoordinator
     private var windows: [TerminalWindowController] = []
     private var settingsWindow: SettingsWindowController?
     private let fixture: UITestFixture?
@@ -23,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BuiltinCommands.register(in: commands)
         commands.keyOverrides = settings.value.keyBindings
         menu = MainMenu(registry: commands)
+        updates = UpdateCoordinator(settings: settings, speaker: speaker, current: version)
         super.init()
     }
 
@@ -31,7 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onChange { [weak self] in self?.applySettings() }
         menu.showSettings = { [weak self] in self?.showSettings() }
         menu.newWindow = { [weak self] in self?.openWindow(folder: nil, asTabOf: nil) }
+        menu.checkForUpdates = { [updates] in updates.checkNow() }
+        menu.updateTitle = { [updates] in updates.menuTitle }
         NSApp.mainMenu = menu.build()
+        #if !DEBUG
+        updates.startAutomaticChecks()
+        #endif
         if fixture != nil {
             var log: [String] = []
             sounds.recorder = { _ in }
@@ -142,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let launch = launch(folder)
         do {
             let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
+            controller.checkForUpdates = { [updates] in updates.checkNow() }
             controller.makeLaunch = { [unowned self] in self.launch($0) }
             controller.openWindow = { [weak self] folder, parent, command in
                 let new = self?.openWindow(folder: folder, asTabOf: parent)
@@ -187,5 +196,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         saveWindows()
         for window in windows { window.close() }
+        if let app = updates.relaunchApp { UpdateInstaller.relaunchAfterQuit(app) }
     }
 }

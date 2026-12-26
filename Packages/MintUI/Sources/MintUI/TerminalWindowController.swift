@@ -27,6 +27,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     private let commands: MintCommands
     private let settings: SettingsStore
     private var lastCommand: (id: CommandID, time: TimeInterval)?
+    public var checkForUpdates: (() -> Void)?
     /// Opens another window; set by the app.
     public var openWindow: ((_ folder: String?, _ asTabOf: NSWindow?, _ command: String?) -> Void)?
     private let home: URL
