@@ -50,16 +50,41 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     public var showSettings: (() -> Void)?
     public var onClose: ((TerminalWindowController) -> Void)?
 
-    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String, plugins: PluginCenter? = nil, profile: UUID? = nil) throws {
+    /// The window of tmux that this one shows.
+    let tmux: (session: TmuxSession, window: TmuxSession.Window)?
+    /// Takes over a tab that was made here for a window of tmux, beside another; set by the app.
+    public var adoptTab: ((TerminalWindowController, _ after: NSWindow?) -> Void)?
+    public var isTmux: Bool { tmux != nil }
+    /// Its first layout is there.
+    private var hasLayout = false
+    private var sizeTimer: Timer?
+    /// The edge of a pane was moved by a key, which is answered with the new size.
+    private var saysSize: (isRow: Bool, time: Date)?
+
+    public convenience init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String, plugins: PluginCenter? = nil, profile: UUID? = nil) throws {
+        let pane = Self.pane(launch.executable, settings.value.applying(settings.value.profile(profile)), speaker, sounds, version)
+        self.init(settings: settings, commands: commands, speaker: speaker, sounds: sounds, pane: pane, home: launch.environment["HOME"].map { URL(fileURLWithPath: $0) }, version: version, plugins: plugins, profile: profile, tmux: nil)
+        try session.start(launch, columns: terminal.columns, rows: terminal.rows)
+    }
+
+    /// A tab for a window of tmux; the panes come with its layout.
+    convenience init(_ session: TmuxSession, _ window: TmuxSession.Window, like other: TerminalWindowController) {
+        self.init(settings: other.settings, commands: other.commands, speaker: other.speaker, sounds: other.sounds, pane: Self.pane("", other.effective, other.speaker, other.sounds, other.version),
+                  home: other.home, version: other.version, plugins: other.plugins, profile: other.profile, tmux: (session, window))
+        if let frame = other.window?.frame { self.window?.setFrame(frame, display: false) }
+    }
+
+    private init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, pane: TerminalPane, home: URL?, version: String, plugins: PluginCenter?, profile: UUID?,
+                 tmux: (session: TmuxSession, window: TmuxSession.Window)?) {
+        self.tmux = tmux
         self.settings = settings
         self.profile = profile
         self.plugins = plugins
         self.commands = commands
-        home = launch.environment["HOME"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
+        self.home = home ?? FileManager.default.homeDirectoryForCurrentUser
         self.speaker = speaker
         self.sounds = sounds
         self.version = version
-        let pane = Self.pane(launch, settings.value.applying(settings.value.profile(profile)), speaker, sounds, version)
         panes = [pane]
         active = pane
         tree = .pane(ObjectIdentifier(pane))
@@ -71,21 +96,23 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         super.init(window: window)
         container.frame = pane.terminal.frame
         window.contentView = container
-        container.onMove = { [weak self] in
-            self?.tree = $0
-            self?.layOut()
+        container.onMove = { [weak self] tree, divider, distance in
+            guard let self else { return }
+            if tmux != nil { return moveInTmux(divider, distance) }
+            self.tree = tree
+            layOut()
         }
+        container.onResize = { [weak self] in self?.askTmuxForSize() }
         connect(pane)
         layOut()
         showTitle()
         window.initialFirstResponder = terminal
         window.delegate = self
         window.center()
-        try session.start(launch, columns: terminal.columns, rows: terminal.rows)
     }
 
-    private static func pane(_ launch: ShellLaunch, _ settings: MintSettings, _ speaker: Speaker, _ sounds: SoundPlayer, _ version: String) -> TerminalPane {
-        let session = TerminalSession(settings: settings, speaker: speaker, sounds: sounds, columns: 80, rows: 24, version: version, shell: launch.executable)
+    private static func pane(_ shell: String, _ settings: MintSettings, _ speaker: Speaker, _ sounds: SoundPlayer, _ version: String) -> TerminalPane {
+        let session = TerminalSession(settings: settings, speaker: speaker, sounds: sounds, columns: 80, rows: 24, version: version, shell: shell)
         return TerminalPane(session: session, terminal: TerminalView(session: session, settings: settings))
     }
 
@@ -99,6 +126,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
             active = pane
             layOut()
             showTitle()
+            tellTmuxOfPane()
         }
     }
 
@@ -113,6 +141,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
             pane.session.apply(effective)
             pane.terminal.apply(effective)
         }
+        askTmuxForSize()
     }
 
     /// For UI tests: what Mint said, readable next to the terminal's text.
@@ -197,8 +226,15 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         ListPanel.show("Servers", hosts.map(\.title), over: window, actions: [
             .init(title: "Connect") { [weak self] in self?.connect(hosts[$0].arguments) },
             .init(title: "Connect Here", run: inThisPane { $0.connect(hosts[$1].arguments, here: true) }),
+            .init(title: "Connect with tmux") { [weak self] in self?.connect(Self.withTmux(hosts[$0].arguments)) },
             .init(title: "Another Server...") { [weak self] _ in self?.askServer() },
         ])
+    }
+
+    /// Whatever the login shell there is, it only has to know plain quotes. It is asked for tmux as a
+    /// login shell, because only then it knows where programs are.
+    static func withTmux(_ arguments: [String]) -> [String] {
+        [arguments[0], "-t"] + arguments.dropFirst() + ["exec sh -c 'exec \"${SHELL:-/bin/sh}\" -lc \"\(TmuxSession.command)\"'"]
     }
 
     private func askServer() {
@@ -323,6 +359,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         layOut()
         window?.makeFirstResponder(pane.terminal)
         showTitle()
+        tellTmuxOfPane()
     }
 
     /// VoiceOver reads the pane's label as the focus moves there; Mint would say the same twice.
@@ -333,10 +370,11 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     /// Opens a pane to the right of this one or below it, in the same folder.
     func split(isRow: Bool) {
+        if let tmux, let pane = tmuxPane(active) { return tmux.session.split(pane, isRow: isRow) }
         guard let launch = makeLaunch?(session.localFolder) else { return }
         // Room for a few words and lines in both.
         guard isRow ? terminal.columns >= 24 : terminal.rows >= 7 else { return speaker.say("Not enough room") }
-        let new = Self.pane(launch, effective, speaker, sounds, version), before = tree
+        let new = Self.pane(launch.executable, effective, speaker, sounds, version), before = tree
         showsOnlyActive = false
         connect(new)
         panes.append(new)
@@ -381,6 +419,11 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     /// Moves the line on the right of the pane, or on its left when it is the last; the same below and above.
     func movePaneEdge(isRow: Bool, _ delta: Double) {
         guard !showsOnlyActive, let divider = tree.divider(of: ObjectIdentifier(active), isRow: isRow) else { return speaker.say("Nothing to move there", .keys) }
+        if let tmux, let pane = tmuxPane(active), let size = tmux.window.layout {
+            saysSize = (isRow, Date())
+            let cells = max(1, Int((Double(isRow ? size.columns : size.rows) * abs(delta)).rounded()))
+            return tmux.session.resize(pane, isRow: isRow, by: delta < 0 ? -cells : cells)
+        }
         tree.move(divider.path, divider.index, by: delta)
         layOut()
         speaker.say(isRow ? "\(terminal.columns) columns" : "\(terminal.rows) lines", .keys)
@@ -388,6 +431,10 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     func toggleOnlyPane() {
         guard panes.count > 1 else { return speaker.say("Only one pane") }
+        if let tmux, let pane = tmuxPane(active) {
+            speaker.say(showsOnlyActive ? "All panes" : "Only this pane")
+            return tmux.session.zoom(pane)
+        }
         showsOnlyActive.toggle()
         layOut()
         speaker.say(showsOnlyActive ? "Only this pane" : "All panes")
@@ -397,6 +444,10 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     func closePane() {
         guard panes.count > 1 else { window?.performClose(nil); return }
         let pane = active
+        if let tmux, let id = tmuxPane(pane) {
+            guard let program = pane.session.foregroundProgram, let window else { return tmux.session.close(pane: id) }
+            return askToClose([program], "Closing the pane ends it, also in tmux.", over: window) { tmux.session.close(pane: id) }
+        }
         guard !pane.session.hasEnded, let program = pane.session.foregroundProgram, let window else { return remove(pane) }
         askToClose([program], "Closing the pane ends it.", over: window) { [weak self] in self?.remove(pane) }
     }
@@ -440,7 +491,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
                 isFirst = false
                 return ObjectIdentifier(active)
             }
-            let launch = makeLaunch(folder.isEmpty ? nil : folder), pane = Self.pane(launch, effective, speaker, sounds, version)
+            let launch = makeLaunch(folder.isEmpty ? nil : folder), pane = Self.pane(launch.executable, effective, speaker, sounds, version)
             connect(pane)
             panes.append(pane)
             starts.append((pane, launch))
@@ -449,6 +500,141 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         layOut()
         for (pane, launch) in starts {
             do { try pane.session.start(launch, columns: pane.terminal.columns, rows: pane.terminal.rows) } catch { remove(pane) }
+        }
+    }
+
+    // MARK: tmux
+
+    func tmuxPane(_ pane: TerminalPane) -> Int? { pane.session.tmuxPane?.id }
+    private func pane(tmux id: Int) -> TerminalPane? { panes.first { tmuxPane($0) == id } }
+    private var room: TmuxRoom { TmuxRoom(cell: terminal.cell, margins: TerminalView.margins, gap: PaneContainer.gap) }
+
+    /// The columns and lines that a window of tmux can have here.
+    func roomForTmux(_ layout: TmuxLayout?) -> (columns: Int, rows: Int) {
+        var size = container.bounds.size
+        if let layout, layout.panes.count > 1 { size = CGSize(width: size.width - 2 * PaneContainer.edge, height: size.height - 2 * PaneContainer.edge) }
+        return room.size(layout, in: size)
+    }
+
+    /// Not for each step while the window's edge is dragged.
+    private func askTmuxForSize() {
+        guard tmux != nil, hasLayout, sizeTimer?.isValid != true else { return }
+        sizeTimer = .scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let tmux = self.tmux else { return }
+                let size = self.roomForTmux(tmux.window.layout)
+                tmux.session.setSize(of: tmux.window.id, columns: size.columns, rows: size.rows)
+            }
+        }
+    }
+
+    private func tellTmuxOfPane() { if hasLayout, let tmux, let id = tmuxPane(active) { tmux.session.select(pane: id) } }
+
+    func tmuxChanged() { showTitle() }
+
+    /// A tab for a window of tmux, not in front yet.
+    func openTmuxTab(_ session: TmuxSession, _ window: TmuxSession.Window, after: NSWindow?) -> TerminalWindowController {
+        let new = TerminalWindowController(session, window, like: self)
+        adoptTab?(new, after ?? self.window)
+        return new
+    }
+
+    /// Off in tests, which must not take the keys from the user.
+    static var showsWindows = true
+    func bringToFront() { if Self.showsWindows { window?.makeKeyAndOrderFront(nil) } }
+
+    /// Opened with a key, so it gets the keys as soon as it is there.
+    func showWantedPane(_ id: Int) -> Bool {
+        guard let pane = pane(tmux: id) else { return false }
+        focus(pane)
+        sayPane()
+        return true
+    }
+
+    /// The panes as tmux has them now.
+    func show(_ layout: TmuxLayout, shown: TmuxLayout, isZoomed: Bool, active wanted: Int? = nil) {
+        guard let tmux else { return }
+        let ids = layout.panes.map(\.id), sizes = Dictionary((layout.panes + (isZoomed ? shown.panes : [])).map { ($0.id, ($0.columns, $0.rows)) }) { $1 }
+        let before = ordered, activeBefore = active
+        for (index, id) in ids.enumerated() where pane(tmux: id) == nil {
+            // The first one takes the pane that the window was made with.
+            let new = !hasLayout && index == 0 ? active : Self.pane("", effective, speaker, sounds, version)
+            if new !== active || hasLayout {
+                connect(new)
+                panes.append(new)
+            }
+            let size = sizes[id] ?? (80, 24)
+            new.session.attach(id, of: tmux.session.control, columns: size.0, rows: size.1, isOld: !tmux.session.isOpen)
+        }
+        let gone = panes.filter { pane in !ids.contains { $0 == tmuxPane(pane) } }
+        panes.removeAll { pane in gone.contains { $0 === pane } }
+        tree = room.tree(layout) { id in ObjectIdentifier(pane(tmux: id)!) }
+        showsOnlyActive = isZoomed && ids.count > 1
+        if isZoomed, let only = shown.panes.first.flatMap({ pane(tmux: $0.id) }) { active = only }
+        if let first = wanted.flatMap(pane(tmux:)), !hasLayout { active = first }
+        for pane in panes { if let size = tmuxPane(pane).flatMap({ sizes[$0] }), pane.terminal.columns != size.0 || pane.terminal.rows != size.1 || !pane.terminal.hasFixedGrid { pane.terminal.setGrid(columns: size.0, rows: size.1) } }
+        hasLayout = true
+        if gone.contains(where: { $0 === active }) {
+            focus(ordered[min(before.firstIndex { $0 === active } ?? 0, panes.count - 1)])
+            if window?.isKeyWindow == true { sayPane("Closed") }
+        } else {
+            layOut()
+            if active !== activeBefore { window?.makeFirstResponder(active.terminal) }
+        }
+        for pane in gone {
+            pane.session.isActive = false
+            pane.session.close()
+        }
+        if let id = tmux.session.wantedPane, showWantedPane(id) { tmux.session.foundWantedPane() }
+        if let says = saysSize {
+            saysSize = nil
+            if Date().timeIntervalSince(says.time) < 2 { speaker.say(says.isRow ? "\(terminal.columns) columns" : "\(terminal.rows) lines", .keys) }
+        }
+        showTitle()
+        askTmuxForSize()
+    }
+
+    /// The pane before the line gets a new size; tmux gives the rest to the one behind it.
+    private func moveInTmux(_ divider: PaneTree<ObjectIdentifier>.Divider, _ distance: Double) {
+        guard let tmux, var layout = tmux.window.layout else { return }
+        for index in divider.path {
+            guard case .group(_, let parts) = layout.shape, parts.indices.contains(index) else { return }
+            layout = parts[index]
+        }
+        guard case .group(_, let parts) = layout.shape, parts.indices.contains(divider.index) else { return }
+        var part = parts[divider.index]
+        while case .group(let isRow, let inner) = part.shape { part = isRow == divider.isRow ? inner.last! : inner[0] }
+        guard case .pane(let id) = part.shape else { return }
+        let cells = Int((distance / (divider.isRow ? terminal.cell.width : terminal.cell.height)).rounded())
+        if cells != 0 { tmux.session.resize(id, isRow: divider.isRow, to: (divider.isRow ? part.columns : part.rows) + cells) }
+    }
+
+    func newTab() {
+        if let tmux { return tmux.session.openWindow(after: tmux.window.id) }
+        openWindow?(session.localFolder, window, nil)
+    }
+
+    /// At this prompt, on this Mac or on the server.
+    func startTmux() {
+        if tmux != nil || session.tmux != nil { return speaker.say("This is tmux already") }
+        if let problem = session.run(TmuxSession.command) { speaker.say(problem) }
+    }
+
+    func detachFromTmux() {
+        guard let tmux = tmux?.session ?? session.tmux else { return speaker.say("This is not tmux") }
+        tmux.detach()
+    }
+
+    private func askToCloseTmux(over window: NSWindow) {
+        guard let tmux, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Close this tmux window?"
+        alert.informativeText = "Closing it ends what runs in it. Detaching closes all tabs of this tmux session, and everything goes on in tmux."
+        alert.addButton(withTitle: "Detach")
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) {
+            if $0 == .alertFirstButtonReturn { tmux.session.detach() } else if $0 == .alertSecondButtonReturn { tmux.session.close(window: tmux.window.id) }
         }
     }
 
@@ -470,7 +656,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     /// The title its shell or program set, else its place.
     var tabName: String {
-        let title = [settings.value.profile(profile)?.title ?? "", session.title.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: ", ")
+        let title = [tmux?.window.name ?? settings.value.profile(profile)?.title ?? "", session.title.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: ", ")
         if !title.isEmpty { return SpokenText(effective).line(title) }
         return "Tab \((tabs.firstIndex { $0 === window } ?? 0) + 1) of \(tabs.count)"
     }
@@ -481,6 +667,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     public func windowDidBecomeKey(_ notification: Notification) {
         speaker.apply(effective)
+        if let tmux { tmux.session.select(window: tmux.window.id) }
         terminal.focusChanged(window?.firstResponder === terminal)
         if let last = Self.lastKeyWindow, last !== window, tabs.contains(where: { $0 === last }) { sayTab() }
         Self.lastKeyWindow = window
@@ -492,6 +679,10 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     }
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if tmux != nil, hasLayout {
+            askToCloseTmux(over: sender)
+            return false
+        }
         let programs = runningPrograms
         guard !programs.isEmpty else { return true }
         askToClose(programs, "Closing the window ends it.", over: sender) { [weak self] in self?.close() }
@@ -499,6 +690,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     }
 
     public func windowWillClose(_ notification: Notification) {
+        sizeTimer?.invalidate()
         for pane in panes {
             pane.session.isActive = false
             pane.session.close()
@@ -506,10 +698,11 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         onClose?(self)
     }
 
-    public var runningPrograms: [String] { ordered.compactMap { $0.session.hasEnded ? nil : $0.session.foregroundProgram } }
+    /// What would end with the window; what runs in tmux goes on.
+    public var runningPrograms: [String] { tmux != nil ? [] : ordered.compactMap { $0.session.hasEnded || $0.session.tmux != nil ? nil : $0.session.foregroundProgram } }
 
     private func showTitle() {
-        let name = isQuick ? "Quick Terminal" : settings.value.profile(profile)?.title ?? ""
+        let name = tmux?.window.name ?? (isQuick ? "Quick Terminal" : settings.value.profile(profile)?.title ?? "")
         let title = [name, session.title].filter { !$0.isEmpty }.joined(separator: ", ")
         window?.title = title.isEmpty ? "Mint" : title
     }
@@ -529,6 +722,10 @@ extension TerminalWindowController: TerminalSessionDelegate {
         alert.addButton(withTitle: "Type")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { session.type(text) } }
+    }
+
+    func session(_ session: TerminalSession, startsTmux control: TmuxControl) -> TmuxSession? {
+        adoptTab == nil ? nil : TmuxSession(control: control, home: self, speaker: speaker)
     }
 
     func session(_ session: TerminalSession, endedWithStatus status: Int, after seconds: TimeInterval) {

@@ -27,8 +27,9 @@ final class PaneContainer: NSView {
     private var showsOnlyActive = false
     private var dividers: [PaneTree<ObjectIdentifier>.Divider] = []
     private var dragged: PaneTree<ObjectIdentifier>.Divider?
-    var onMove: ((PaneTree<ObjectIdentifier>) -> Void)?
-    private static let gap = 6.0, edge = 2.0
+    var onMove: ((PaneTree<ObjectIdentifier>, _ divider: PaneTree<ObjectIdentifier>.Divider, _ distance: Double) -> Void)?
+    var onResize: (() -> Void)?
+    static let gap = 6.0, edge = 2.0
 
     override var isFlipped: Bool { true }
 
@@ -43,7 +44,10 @@ final class PaneContainer: NSView {
         place()
     }
 
-    override func resizeSubviews(withOldSize oldSize: NSSize) { place() }
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        place()
+        onResize?()
+    }
 
     private func place() {
         guard let tree else { return }
@@ -85,8 +89,9 @@ final class PaneContainer: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let dragged, let now = dividers.first(where: { $0.path == dragged.path && $0.index == dragged.index }), now.length > 0, var tree else { return }
         let point = convert(event.locationInWindow, from: nil)
-        tree.move(now.path, now.index, by: (now.isRow ? point.x - now.frame.midX : point.y - now.frame.midY) / now.length)
-        onMove?(tree)
+        let distance = now.isRow ? point.x - now.frame.midX : point.y - now.frame.midY
+        tree.move(now.path, now.index, by: distance / now.length)
+        onMove?(tree, now, distance)
     }
 
     override func mouseUp(with event: NSEvent) { dragged = nil }

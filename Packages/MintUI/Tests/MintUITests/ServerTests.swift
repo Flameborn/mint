@@ -109,6 +109,43 @@ struct ServerTests {
         }
     }
 
+    /// tmux on a server, whose connection is lost: the tabs close, the shell here is back, and tmux goes on there.
+    @Test(.enabled(if: tmuxPath != nil)) func tmuxWithALostConnection() async throws {
+        TerminalWindowController.showsWindows = false
+        let server = try await TestServer.start(shell: "/bin/zsh"), socket = "mint-test-\(UUID().uuidString.prefix(8))"
+        func run(_ path: String, _ arguments: [String]) -> Int32 {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = arguments
+            process.standardOutput = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return -1 }
+            process.waitUntilExit()
+            return process.terminationStatus
+        }
+        defer {
+            _ = run(tmuxPath!, ["-L", socket, "kill-server"])
+            server.stop()
+        }
+        try await LiveSession.run { live in
+            var tabs: [TerminalWindowController] = []
+            live.window.adoptTab = { new, _ in
+                tabs.append(new)
+                new.onClose = { closed in tabs.removeAll { $0 === closed } }
+            }
+            #expect(live.session.run("ssh -F \(server.config) -t web '\(tmuxPath!) -L \(socket) -f /dev/null -CC new-session -A -s work'") == nil)
+            try await live.wait("the tab", seconds: 15) { tabs.first?.session.tmuxPane?.shell == "zsh" }
+            tabs[0].session.isActive = true
+            tabs[0].session.type("echo $((6*7))")
+            try await live.wait("the output") { live.said.contains("42") }
+            #expect(run("/usr/bin/pkill", ["-KILL", "-f", "ssh -F \(server.config)"]) == 0)
+            try await live.wait("the end") { tabs.isEmpty && live.session.tmux == nil }
+            #expect(live.said.contains { $0.hasPrefix("tmux has ended") }, "\(live.said)")
+            live.session.type("echo $((7*8))")
+            try await live.wait("the shell here") { live.said.contains("56") }
+            #expect(run(tmuxPath!, ["-L", socket, "has-session", "-t", "work"]) == 0)
+        }
+    }
+
     @Test(arguments: shells) func actionsOnAServer(_ shell: String) async throws {
         let server = try await TestServer.start(shell: shell)
         defer { server.stop() }

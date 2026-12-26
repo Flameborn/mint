@@ -168,9 +168,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let window = controller.window, seen.insert(ObjectIdentifier(window)).inserted else { continue }
             let tabs = window.tabGroup?.windows ?? [window]
             tabs.forEach { seen.insert(ObjectIdentifier($0)) }
-            let controllers = tabs.compactMap { $0.windowController as? TerminalWindowController }
+            // tmux keeps its own windows.
+            let controllers = tabs.compactMap { $0.windowController as? TerminalWindowController }.filter { !$0.isTmux }
+            guard !controllers.isEmpty else { continue }
             saved.append(SavedWindow(frame: window.frameDescriptor, panes: controllers.map(\.layout),
-                                     selected: tabs.firstIndex { $0 === window.tabGroup?.selectedWindow } ?? 0, profiles: controllers.map(\.profile)))
+                                     selected: controllers.firstIndex { $0.window === window.tabGroup?.selectedWindow } ?? 0, profiles: controllers.map(\.profile)))
         }
         defaults.set(try? JSONEncoder().encode(saved), forKey: Self.windowsKey)
     }
@@ -211,18 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let launch = launch(folder, profile)
         do {
             let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version, plugins: plugins, profile: profile)
-            controller.runInApp = { [weak self] in self?.runInApp($0) }
-            controller.makeLaunch = { [unowned self] in self.launch($0, profile) }
-            controller.openProfile = { [weak self] in self?.openProfile($0, asTabOf: $1) }
-            controller.openWindow = { [weak self] folder, parent, command in
-                let new = self?.openWindow(folder: folder, asTabOf: parent)
-                if let command { new?.runAtStart(command: command) }
-            }
-            controller.onClose = { [weak self] closed in
-                self?.windows.removeAll { $0 === closed }
-                if closed.isQuick { self?.quick?.closed() }
-            }
-            windows.append(controller)
+            prepare(controller, profile)
             if isQuick {
                 controller.isQuick = true
                 if fixture == nil { controller.window?.setFrameAutosaveName("QuickTerminal") }
@@ -240,6 +231,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.runModal()
             return nil
         }
+    }
+
+    /// What a window needs from the app.
+    private func prepare(_ controller: TerminalWindowController, _ profile: UUID?) {
+        controller.runInApp = { [weak self] in self?.runInApp($0) }
+        controller.makeLaunch = { [unowned self] in self.launch($0, profile) }
+        controller.openProfile = { [weak self] in self?.openProfile($0, asTabOf: $1) }
+        controller.openWindow = { [weak self] folder, parent, command in
+            let new = self?.openWindow(folder: folder, asTabOf: parent)
+            if let command { new?.runAtStart(command: command) }
+        }
+        controller.onClose = { [weak self] closed in
+            self?.windows.removeAll { $0 === closed }
+            if closed.isQuick { self?.quick?.closed() }
+        }
+        controller.adoptTab = { [weak self] new, after in
+            guard let self, let window = new.window else { return }
+            prepare(new, new.profile)
+            if let after, (after.windowController as? TerminalWindowController)?.isQuick != true { after.addTabbedWindow(window, ordered: .above) } else { window.orderFront(nil) }
+        }
+        windows.append(controller)
     }
 
     private func showSettings() {

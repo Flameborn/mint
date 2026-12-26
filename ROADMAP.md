@@ -56,7 +56,7 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 
 - **Terminal** (built: colour themes with a minimum contrast; the windows of last time; split panes; profiles; inline images, announced and recognised on request): find and replace of keys sent, animated images, drawing with Metal if CoreText is ever too slow, ligatures
 - **Speech** (built: voices for typing, prompts and messages; a pronunciation dictionary; emoji and code reading; language detection): braille display output that follows the review cursor (last: it needs someone with a display to test it)
-- **Servers** (built: a list of the hosts in .ssh/config and of Basil's connections; commands and exit statuses over SSH): tmux control mode
+- **Servers** (built: a list of the hosts in .ssh/config and of Basil's connections; commands and exit statuses over SSH; tmux in Mint's tabs and panes): Mint's scripts for zsh and bash inside tmux, a list of tmux sessions
 - **Scripting** (built: Lua plugins for commands, reading rules and events, with permissions for typing, the shell and the network): AppleScript or Shortcuts
 - **Comfort** (built): updates inside the app, quick terminal on a global key, a guide at the first launch
 

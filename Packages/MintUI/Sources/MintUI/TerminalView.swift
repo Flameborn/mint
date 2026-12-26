@@ -99,14 +99,34 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         updateGrid()
     }
 
+    /// tmux decides how many columns and lines a pane has. The engine has them already.
+    private(set) var hasFixedGrid = false
+
+    func setGrid(columns: Int, rows: Int) {
+        hasFixedGrid = true
+        (self.columns, self.rows) = (columns, rows)
+        setPixelCell()
+        session.tmuxPane?.setCell(width: Int(pixelCell.width), height: Int(pixelCell.height))
+        redrawAll()
+    }
+
+    /// How much room an amount of cells takes, and the other way round.
+    var cell: CGSize { fonts.cell }
+    static var margins: CGFloat { 2 * margin }
+
+    private func setPixelCell() {
+        let scale = window?.backingScaleFactor ?? 2
+        pixelCell = CGSize(width: max(1, Int(fonts.cell.width * scale)), height: max(1, Int(fonts.cell.height * scale)))
+    }
+
     private func updateGrid() {
+        guard !hasFixedGrid else { return }
         let columns = max(2, Int((bounds.width - 2 * Self.margin) / fonts.cell.width))
         let rows = max(1, Int((bounds.height - 2 * Self.margin) / fonts.cell.height))
         guard columns != self.columns || rows != self.rows || lines.isEmpty else { return }
         self.columns = columns
         self.rows = rows
-        let scale = window?.backingScaleFactor ?? 2
-        pixelCell = CGSize(width: max(1, Int(fonts.cell.width * scale)), height: max(1, Int(fonts.cell.height * scale)))
+        setPixelCell()
         session.resize(columns: columns, rows: rows, cellWidth: Int(pixelCell.width), cellHeight: Int(pixelCell.height))
         redrawAll()
     }

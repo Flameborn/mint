@@ -101,6 +101,28 @@ public final class ScreenReader {
         line = InputLine(screen.limitedToPart(), suggestionStyles: suggestionStyles)
     }
 
+    /// A moment of a terminal, taken on whichever thread its output comes in.
+    public struct Moment: Sendable {
+        let screen: ScreenSnapshot
+        let cursor: ScreenPosition
+        let mark: TextMark?
+
+        public init(_ engine: TerminalEngine) {
+            screen = engine.snapshot()
+            cursor = engine.cursor
+            mark = engine.mark(cursor)
+        }
+    }
+
+    /// Everything there was at that moment was there before Mint: nothing of it is read, but all that came since.
+    public func takeAsRead(_ moment: Moment) {
+        screen = moment.screen
+        line = InputLine(screen.limitedToPart(), suggestionStyles: suggestionStyles)
+        firstRow = moment.cursor.row - screen.cursorRow
+        if let readMark { engine.release(readMark) }
+        readMark = moment.mark
+    }
+
     private func snapshot() -> ScreenSnapshot {
         let now = engine.snapshot()
         return now.isAlternate ? now.limited(to: region, without: silenced) : now

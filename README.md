@@ -166,6 +166,16 @@ The action key works there too. Mint asks the server what a name in the output i
 
 Devices that have no real shell, such as routers, may refuse the login. Type `command ssh name` for those, or turn it off in Settings, Terminal. If you have made an ssh function or alias yourself, Mint leaves it alone.
 
+## tmux
+
+tmux keeps programs running when the connection is lost or Mint is closed. Mint shows a tmux session with its own means: each window of tmux is a tab, each pane a pane, and everything reads as in any other terminal. The keys for tabs and panes work on tmux: Cmd+T, Cmd+D and Cmd+Shift+D open new ones there, and tmux's own prefix key is not needed.
+
+- "Connect with tmux" in the list of servers (Cmd+K) logs in and opens the session "mint" there, or makes it. "Start or Attach tmux Here" in the Shell menu does the same at the prompt you are at.
+- For a session of another name, type `tmux -CC attach -t name`. It is the -CC that makes tmux work this way; without it tmux draws its own screen as before.
+- "Detach from tmux" in the Shell menu closes the tabs, and everything goes on in tmux. So does Escape in the terminal where tmux was started. Closing a tab asks whether to detach or to end what runs in it. Quitting Mint detaches.
+
+tmux 3.0 or newer is needed on the machine where it runs.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Mint is released under the [MIT License](LICENSE); vendored code keeps its own licences.

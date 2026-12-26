@@ -12,6 +12,8 @@ protocol TerminalSessionDelegate: AnyObject {
     func sessionTitleChanged(_ session: TerminalSession)
     /// A trigger wants to type something.
     func session(_ session: TerminalSession, asksToType text: String, because line: String)
+    /// tmux started in control mode: its windows are to be tabs.
+    func session(_ session: TerminalSession, startsTmux control: TmuxControl) -> TmuxSession?
     func session(_ session: TerminalSession, endedWithStatus status: Int, after seconds: TimeInterval)
 }
 
@@ -77,7 +79,13 @@ final class TerminalSession {
     var isReviewing = false
 
     let reader: ScreenReader
-    private var pty: PseudoTerminal?
+    private var pty: (any TerminalConnection)?
+    /// tmux runs here in control mode and has its own tabs.
+    private(set) var tmux: TmuxSession?
+    /// This session is a pane of tmux.
+    var tmuxPane: TmuxPane? { pty as? TmuxPane }
+    /// What was in the pane before is being fetched.
+    private var isFilling = false
     /// As they are while the program in front runs, and as they are in general.
     private var settings: MintSettings
     private var allSettings: MintSettings
@@ -128,7 +136,7 @@ final class TerminalSession {
     private var quietUntil = Date.distantPast
     /// The server's shell tells of its prompt, and no command runs there.
     var isAtServerPrompt: Bool { isOnServer && connection != nil && running == nil && InputLine(engine.snapshot()).isMarked }
-    var currentShell: String { isOnServer ? remoteShell ?? "" : shellName }
+    var currentShell: String { isOnServer ? remoteShell ?? "" : tmuxPane?.shell ?? shellName }
     private var completesInShell: Bool { currentShell == "fish" }
 
     init(settings: MintSettings, speaker: Speaker, sounds: SoundPlayer, columns: Int, rows: Int, version: String, shell: String = "") {
@@ -154,14 +162,48 @@ final class TerminalSession {
         }
         let pty = try PseudoTerminal(executable: launch.executable, arguments: launch.arguments, environment: environment,
                                      folder: launch.folder, columns: columns, rows: rows)
-        self.pty = pty
+        let stream = TmuxStream(pty)
+        self.pty = stream
         pty.startReading(onOutput: { [weak self, engine] bytes in
-            let (events, reply) = engine.process(bytes)
-            pty.write(reply)
-            self?.received(events)
+            stream.process(bytes, plain: { bytes in
+                let (events, reply) = engine.process(bytes)
+                pty.write(reply)
+                self?.received(events)
+            }, started: { output, isAlone in
+                let control = TmuxControl(output: output, isAlone: isAlone) { event in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.tmux?.handle(event) } }
+                }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.tmuxStarted(control) } }
+                return control
+            })
         }, onExit: { [weak self] status in
             DispatchQueue.main.async { self?.shellEnded(status) }
         })
+    }
+
+    private func tmuxStarted(_ control: TmuxControl) {
+        guard !hasEnded, let tmux = delegate?.session(self, startsTmux: control) else { return control.abort() }
+        self.tmux = tmux
+        tmux.onEnd = { [weak self] in self?.tmux = nil }
+    }
+
+    /// Shows a pane of tmux. `isOld`: it was there before Mint, so what is in it is not read.
+    func attach(_ id: Int, of control: TmuxControl, columns: Int, rows: Int, isOld: Bool) {
+        let pane = TmuxPane(id: id, control: control, engine: engine, columns: columns, rows: rows) { [weak self] in self?.received($0) }
+        pty = pane
+        isFilling = true
+        pane.fill(historyLines: allSettings.scrollbackLines) { [weak self, engine] in
+            // Here, before the next output: the main thread may be late.
+            let old = isOld ? ScreenReader.Moment(engine) : nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isFilling = false
+                    if let old { self.reader.takeAsRead(old) }
+                    self.received([])
+                }
+            }
+        }
     }
 
     func apply(_ settings: MintSettings) {
@@ -186,7 +228,7 @@ final class TerminalSession {
     }
 
     private func checkProgram() {
-        let now = hasEnded ? shellName : pty?.foregroundProgram ?? shellName
+        let now = hasEnded ? shellName : pty?.foregroundProgram ?? tmuxPane?.shell ?? shellName
         guard now != program else { return }
         program = now
         applyEffective()
@@ -200,6 +242,9 @@ final class TerminalSession {
         quietTimer?.invalidate()
         firstTimer?.invalidate()
         forgetPluginRuns()
+        // Only the connection: tmux goes on.
+        tmux?.ended("")
+        tmux = nil
         pty?.hangUp()
         pty = nil
         channel = nil
@@ -338,6 +383,7 @@ final class TerminalSession {
     }
 
     private func read() {
+        guard !isFilling else { return settleTimer = nil }
         settleTimer = nil
         firstChange = nil
         checkProgram()
@@ -1057,7 +1103,16 @@ final class TerminalSession {
 
     // MARK: Input
 
+    /// Keys mean nothing to tmux where it was started.
+    private func refusesForTmux(_ key: TerminalKey? = nil) -> Bool {
+        guard let tmux else { return false }
+        if key?.isRelease == true { return true }
+        if let key, key.code == TerminalKey.code(macKeyCode: 53) { tmux.detach() } else { speaker.say("tmux is open in its own tabs. Escape detaches from it") }
+        return true
+    }
+
     func send(_ key: TerminalKey, kind: KeyKind) {
+        if refusesForTmux(key) { return }
         let bytes = engine.encode(key, optionAsAlt: settings.optionAsAlt)
         guard !bytes.isEmpty else { return }
         if !key.isRelease {
@@ -1079,6 +1134,7 @@ final class TerminalSession {
     }
 
     func paste(_ text: String) {
+        if refusesForTmux() { return }
         prepareForInput(.other)
         pty?.write(engine.encodePaste(text))
     }
@@ -1120,6 +1176,8 @@ final class TerminalSession {
     private func shellEnded(_ status: Int) {
         guard !hasEnded else { return }
         hasEnded = true
+        tmux?.ended("")
+        tmux = nil
         collect()
         forgetPluginRuns()
         delegate?.session(self, endedWithStatus: status, after: Date().timeIntervalSince(started))

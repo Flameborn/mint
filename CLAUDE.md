@@ -41,7 +41,7 @@ One SwiftPM package per module, each depending only on those above it:
 |---|---|
 | `Vendor/ghostty` | libghostty-vt, built by `build.sh` into an xcframework (`CGhosttyVT`). `VERSION` says how to update it |
 | `MintCore` | Value types all share: `ScreenSnapshot`, `KeyChord`, `CommandRegistry`, `TerminalTheme`, `SSHHosts`, `MintSettings`, `SettingsStore` |
-| `MintTerminal` | `TerminalEngine` (the only code that calls the C engine), `PseudoTerminal`, `ShellLaunch` and the zsh and bash integration scripts |
+| `MintTerminal` | `TerminalEngine` (the only code that calls the C engine), `PseudoTerminal`, `TmuxControl`, `ShellLaunch` and the zsh and bash integration scripts |
 | `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `LineMeter` (spinners and progress bars), `ActionFinder`, `TriggerSet`, `SpokenText`, `Indentation`, `StyleNames` |
 | `MintSpeech` | `Speaker`, `SpeechQueue`, `SoundPlayer`, the two voices, `Announcement` (from Basil) |
 | `MintUpdates` | `UpdateFeed`, `UpdateInstaller` (from Basil): the newest GitHub release, its checks and its installation |
@@ -73,6 +73,10 @@ Prompts, input and output are told apart cell by cell (`ScreenContent`) from the
 ### Servers
 
 `mint-ssh` is what the shells' `ssh` function runs: for a login it passes `.zshenv`, `mint.bash` and `remote.sh` as base64 in the command for the server, otherwise it is plain ssh. `remote.sh` says which shell starts with a made-up command mark ("mint-remote-shell zsh"). In `TerminalSession`, `connection` is the ssh that runs, `running` then a command on the server; ssh in the foreground tells the two apart. `ServerChannel` asks the server over the control socket that `mint-ssh` made in `MINT_CONTROL`, named by the number of the ssh process; `actionsAtReview` therefore answers through a closure. `ServerTests` use an sshd of their own with an empty home folder.
+
+### tmux
+
+`TmuxStream` stands between a pseudo-terminal and its engine and notices control mode (`tmux -CC`); from then on `TmuxControl` reads the lines and sends commands, whose replies come in order. Each `TmuxPane` is a `TerminalConnection` like `PseudoTerminal`, so a `TerminalSession` does not care which it has. Output, resizing and the first filling of a pane happen on the reading thread, in tmux's order; only `TmuxControl.Event`s go to the main thread, to `TmuxSession` in MintUI. It never changes the panes itself: it sends a command, and the layout that tmux answers with is shown (`TerminalWindowController.show`). `TmuxRoom` converts between cells and points. Never send a name that came from tmux back in a command.
 
 ### Completions
 
