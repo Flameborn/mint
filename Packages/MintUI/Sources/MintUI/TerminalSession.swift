@@ -1,5 +1,6 @@
 import AppKit
 import MintCore
+import MintPlugins
 import MintReader
 import MintSpeech
 import MintTerminal
@@ -25,8 +26,22 @@ final class TerminalSession {
         /// Where it was started, when that is known: on this Mac, or on the server of the ssh with this number.
         var folder: String?
         var server: pid_t?
+        /// The id of the plugin that ran it.
+        var plugin: String?
     }
 
+    private static var count = 0
+    /// Its number for plugins.
+    let id: Int = {
+        count += 1
+        return count
+    }()
+    var plugins: PluginCenter? {
+        didSet {
+            plugins?.add(self)
+            applyEffective()
+        }
+    }
     let engine: TerminalEngine
     let review: ReviewCursor
     let speaker: Speaker
@@ -52,7 +67,12 @@ final class TerminalSession {
     var spokenText: SpokenText { SpokenText(settings) }
 
     /// The user looks at this session: only then it speaks.
-    var isActive = false { didSet { updateSecureEntry() } }
+    var isActive = false {
+        didSet {
+            updateSecureEntry()
+            if isActive { plugins?.cameToFront(self) }
+        }
+    }
     /// The review layer is on: typing then leaves the review cursor and the view where they are.
     var isReviewing = false
 
@@ -65,7 +85,9 @@ final class TerminalSession {
     private var triggers: TriggerSet
     private var running: Running?
     /// `server` is the ssh it ran in, for a command on a server; the folder is then one there.
-    private struct Running { var command: String, start: Date, folder: String?, server: pid_t? }
+    private struct Running { var command: String, start: Date, folder: String?, server: pid_t?, plugin: PluginRun? }
+    var runningCommand: String? { running?.command }
+    var isConnected: Bool { connection != nil }
     /// The ssh that runs here, while its server's shell tells of its own commands.
     private var connection: Running?
     private var historyBeforeServer = 0
@@ -153,10 +175,11 @@ final class TerminalSession {
         if let codeReading { settings.readsCode = codeReading }
         review.settings = settings
         var forReader = settings
-        // Triggers and watches need the output also when it is not read.
-        forReader.speaksOutput = settings.speaksOutput || !triggers.isEmpty || watchedText != nil
+        // Triggers, watches and plugins need the output also when it is not read.
+        let needsAll = !triggers.isEmpty || watchedText != nil || plugins?.manager.listens(to: "line") == true
+        forReader.speaksOutput = settings.speaksOutput || needsAll
         reader.settings = forReader
-        reader.mostLines = triggers.isEmpty && watchedText == nil ? 400 : 20_000
+        reader.mostLines = needsAll ? 20_000 : 400
     }
 
     private func checkProgram() {
@@ -173,6 +196,7 @@ final class TerminalSession {
         completionTimer?.invalidate()
         quietTimer?.invalidate()
         firstTimer?.invalidate()
+        forgetPluginRuns()
         pty?.hangUp()
         pty = nil
         channel = nil
@@ -268,7 +292,10 @@ final class TerminalSession {
                 }
             }
             let server = connection == nil ? nil : pty?.foregroundProcess
-            running = Running(command: command, start: Date(), folder: server == nil ? localFolder : serverFolder, server: server)
+            running = Running(command: command, start: Date(), folder: server == nil ? localFolder : serverFolder, server: server, plugin: awaited)
+            awaited = nil
+            unreadBy = running?.plugin?.id
+            plugins?.manager.send(.start(command: command, folder: running?.folder, plugin: unreadBy), terminal: id, runner: unreadBy)
             progress = ProgressSteps()
             workingTexts = []
         case .commandEnded(let status):
@@ -285,9 +312,17 @@ final class TerminalSession {
                 // Routers and the like know no shell. ssh's own problems end with 255.
                 tell("Mint", "If this server did not let you in, turn off commands on servers in Settings, Terminal, or type command ssh")
             }
-            guard let running else { break }
-            lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start), folder: running.folder, server: running.server)
+            guard let running else {
+                // The shell did not run it, because of a syntax error for example.
+                if let awaited {
+                    self.awaited = nil
+                    finished.append((PluginCommandRun(command: awaited.command, status: status, seconds: 0, folder: localFolder, plugin: awaited.id), awaited))
+                }
+                break
+            }
+            lastCommand = LastCommand(command: running.command, status: status, seconds: Date().timeIntervalSince(running.start), folder: running.folder, server: running.server, plugin: running.plugin?.id)
             self.running = nil
+            finished.append((lastCommand!.forPlugins, running.plugin))
             ended = (status, "", false)
             // In the order of the screen: ssh stands before what ran on its server.
             commandEnded(lastCommand!, at: endedServer ? min(historyBeforeServer, history.count) : history.count)
@@ -298,7 +333,9 @@ final class TerminalSession {
         settleTimer = nil
         firstChange = nil
         checkProgram()
-        var spoken = applyTriggers(reader.update())
+        let printed = reader.update()
+        tellPlugins(printed)
+        var spoken = applyTriggers(printed)
         let prompt = settings.speaksOutput ? spoken.filter { $0.kind == .prompt }.map(\.text).joined(separator: " ") : ""
         let status = statusMessage(prompt: prompt)
         if !settings.speaksOutput { spoken.removeAll { $0.kind != .reply } }
@@ -320,6 +357,7 @@ final class TerminalSession {
             }
             return
         }
+        if !isQuiet || spoken.first?.kind == .reply { applyReaders(&spoken) }
         let text = SpokenText(settings)
         if let first = spoken.first, first.kind == .reply {
             // Already in words: characters have been named, and lines are read as they are.
@@ -433,6 +471,92 @@ final class TerminalSession {
             }
             return result
         }
+    }
+
+    // MARK: Plugins
+
+    /// A command that a plugin ran, and who waits for its end.
+    private struct PluginRun {
+        var id: String
+        var command: String
+        var ended: (@MainActor (PluginCommandRun?) -> Void)?
+    }
+    /// Typed, but the shell has not started it yet.
+    private var awaited: PluginRun?
+    /// Ended, and to be told once the screen has all of the output.
+    private var finished: [(run: PluginCommandRun, by: PluginRun?)] = []
+    /// The plugin whose command printed what is read next.
+    private var unreadBy: String?
+
+    func pluginsChanged() { applyEffective() }
+
+    private func tellPlugins(_ printed: [Spoken]) {
+        let ended = finished
+        finished = []
+        if let manager = plugins?.manager {
+            let lines = printed.filter { $0.kind == .output }.map(\.text)
+            if !lines.isEmpty, manager.listens(to: "line") { manager.send(.lines(lines), terminal: id, runner: unreadBy) }
+            for (index, item) in ended.enumerated() {
+                var run = item.run
+                // Of several commands that ended at once only the last one's output can be told apart.
+                if index == ended.count - 1, running == nil, item.by?.ended != nil || manager.listens(to: "finish") { run.output = pluginOutput }
+                manager.send(.finish(run), terminal: id, runner: item.by?.id)
+                item.by?.ended?(run)
+            }
+        }
+        if running == nil { unreadBy = nil }
+    }
+
+    /// Plugins that change how lines are read get only what will be read.
+    private func applyReaders(_ spoken: inout [Spoken]) {
+        guard let manager = plugins?.manager, manager.listens(to: "reader") else { return }
+        let places = Array(spoken.indices.filter { [.output, .prompt].contains(spoken[$0].kind) }.suffix(400))
+        guard !places.isEmpty else { return }
+        let command = running?.command ?? lastCommand?.command
+        let texts = manager.read(places.map { PluginLine(text: spoken[$0].text, kind: spoken[$0].kind == .prompt ? "prompt" : "output", command: command, program: program) })
+        for (place, text) in zip(places, texts).reversed() {
+            if let text { spoken[place].text = text } else { spoken.remove(at: place) }
+        }
+    }
+
+    /// The terminal goes away: nobody must wait for what no longer comes.
+    private func forgetPluginRuns() {
+        let waiting = [awaited, running?.plugin, connection?.plugin] + finished.map(\.by)
+        awaited = nil
+        running?.plugin = nil
+        connection?.plugin = nil
+        finished = []
+        for run in waiting { run?.ended?(nil) }
+    }
+
+    func pluginRun(_ command: String, by id: String, ended: (@MainActor (PluginCommandRun?) -> Void)?) -> String? {
+        guard awaited == nil else { return "A command is starting" }
+        guard !command.trimmingCharacters(in: .whitespaces).isEmpty else { return "There is no command" }
+        // Without marks it is not known whether something was typed already, which would run with it.
+        guard InputLine(engine.snapshot()).isMarked || running != nil else { return "The shell does not tell Mint where its prompt is" }
+        if let problem = run(command) { return problem }
+        awaited = PluginRun(id: id, command: command, ended: ended)
+        starts += 1
+        let start = starts
+        // Some shells stay at the prompt with a command they cannot read.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, starts == start, let late = awaited else { return }
+            awaited = nil
+            late.ended?(nil)
+        }
+        return nil
+    }
+    private var starts = 0
+
+    func pluginType(_ text: String) -> String? { isReadingPassword ? "A password is asked for" : insertText(text) }
+
+    /// Text and Return for the program that runs.
+    func pluginAnswer(_ text: String) -> String? {
+        if isReadingPassword { return "A password is asked for" }
+        if let problem = insertionProblem(text) { return problem }
+        guard running != nil else { return "No command is running" }
+        type(text)
+        return nil
     }
 
     /// Typed at the first prompt, for windows opened to run something.
@@ -940,6 +1064,7 @@ final class TerminalSession {
         guard !hasEnded else { return }
         hasEnded = true
         collect()
+        forgetPluginRuns()
         delegate?.session(self, endedWithStatus: status, after: Date().timeIntervalSince(started))
     }
 

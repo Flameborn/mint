@@ -48,6 +48,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Spinners are not read; Mint says "Working". Progress bars are told by their position, without their symbols.
 - The quick terminal's key is Ctrl+Shift+T; Ctrl+Option is VoiceOver's.
 - A guide at the first launch: who speaks, reviewing, the action key, where all commands are.
+- Plugins are written in Lua and see the terminal. With permission they use the network, run shell commands, and type and send commands without anyone pressing Return: "You enable it, so you know what the plugin does."
 
 ## Decided by Claude (change if wrong)
 
@@ -105,6 +106,12 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Updates work as in Basil (its updater, its checks, Release builds only by themselves), with one difference: an automatic check opens no window, because Return typed for the shell would install the update and end the shells. It is said once, and the item in the Mint menu then reads "Update to Mint 0.2.0...". Tested with made-up releases and small test apps; a real update can be tried only once Mint has two releases.
 - The quick terminal is one window with a shell that goes on while it is hidden. Its key again hides it and goes back to the app before; it does not hide by itself when another app comes to the front. It has no tabs, starts in the home folder, is not among the windows of last time, and its title begins with "Quick Terminal". The key works only while Mint runs, and can be changed or removed in Settings, Keys, "In every app". Not tried on screen yet: whether macOS lets Mint come to the front from every app.
 - The guide's text gets the focus on each page, so VoiceOver reads it; without VoiceOver Mint's voice does. It names the keys as they are bound. It opens at the next normal launch when Mint was started by a folder or script from another app, and is in the Help menu as Getting Started. People who had Mint before see it once too.
+- Plugins follow Basil's rules: off until turned on, permissions named in `plugin.json` and asked for once, no files. The question also says what every plugin can do without a permission: read the terminals and the clipboard, speak, ask. LuaJIT's FFI is not offered (it would go around every permission) and its compiler is off, because compiled loops cannot be interrupted.
+- Plugins cannot type at password prompts, and `run` types only at an empty prompt that the shell marks. A plugin is not told about commands it ran itself, or it could answer itself forever.
+- Reading waits for a plugin's reading rule at most 0.1 s; one that is late three times in a row is stopped, and that is said. Triggers see lines as they were printed, before reading rules.
+- A plugin never takes a key that something else has, nor a plain key of the shell.
+- The three plugins that come with Mint stay inside the app instead of being copied to the Plugins folder as in Basil; a copy of the user's with the same id takes the place of Mint's, so an update never overwrites changes.
+- Not tried on screen yet: Settings, Plugins, the questions of plugins and the Plugins menu.
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.

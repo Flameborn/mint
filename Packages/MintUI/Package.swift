@@ -13,6 +13,7 @@ let package = Package(
         .package(path: "../MintTerminal"),
         .package(path: "../MintSpeech"),
         .package(path: "../MintUpdates"),
+        .package(path: "../MintPlugins"),
     ],
     targets: [
         .target(
@@ -23,6 +24,7 @@ let package = Package(
                 .product(name: "MintTerminal", package: "MintTerminal"),
                 .product(name: "MintSpeech", package: "MintSpeech"),
                 .product(name: "MintUpdates", package: "MintUpdates"),
+                .product(name: "MintPlugins", package: "MintPlugins"),
             ]
         ),
         .testTarget(name: "MintUITests", dependencies: ["MintUI"]),

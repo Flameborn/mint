@@ -1,5 +1,6 @@
 import AppKit
 import MintCore
+import MintPlugins
 import MintSpeech
 import MintTerminal
 import SwiftUI
@@ -7,7 +8,7 @@ import SwiftUI
 /// The settings: tabs of standard controls. Every change applies at once and is saved.
 @MainActor
 public final class SettingsWindowController: NSWindowController {
-    public init(settings: SettingsStore, commands: MintCommands) {
+    public init(settings: SettingsStore, commands: MintCommands, plugins: PluginManager? = nil, pluginGuide: URL? = nil) {
         let tabs = NSTabViewController()
         tabs.tabStyle = .segmentedControlOnTop
         func add(_ title: String, _ view: some View) {
@@ -28,6 +29,7 @@ public final class SettingsWindowController: NSWindowController {
         add("Look", LookSettingsView(store: settings))
         add("Terminal", TerminalSettingsView(store: settings))
         add("Keys", KeySettings(model: KeysModel(registry: commands)).padding())
+        if let plugins { add("Plugins", PluginSettingsView(manager: plugins, guide: pluginGuide)) }
         let window = SettingsNSWindow(contentViewController: tabs)
         window.title = "Settings"
         window.setAccessibilityIdentifier("settings")

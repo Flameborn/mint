@@ -22,3 +22,6 @@ Config/*.local.xcconfig
 
 __pycache__/
 .DS_Store
+
+# LuaJIT for plugins
+Vendor/luajit/build/

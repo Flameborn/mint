@@ -19,7 +19,7 @@ dist="$root/build/dist"
 app="$derived/Build/Products/Release/Mint.app"
 dmg="$dist/Mint-$version.dmg"
 
-if [ ! -d Vendor/ghostty/build/GhosttyVT.xcframework ]; then
+if [ ! -d Vendor/ghostty/build/GhosttyVT.xcframework ] || [ ! -d Vendor/luajit/build/LuaJIT.xcframework ]; then
     echo "Vendored libraries missing, running scripts/bootstrap.sh"
     scripts/bootstrap.sh
 fi

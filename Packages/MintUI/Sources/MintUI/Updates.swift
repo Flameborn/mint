@@ -127,7 +127,7 @@ public final class UpdateCoordinator {
     // MARK: Windows
 
     /// A modal window that opens from a task would hold up the main queue, and all terminals with it.
-    private static func outsideTheQueue<T: Sendable>(_ work: @escaping @MainActor () -> T) async -> T {
+    static func outsideTheQueue<T: Sendable>(_ work: @escaping @MainActor () -> T) async -> T {
         await withCheckedContinuation { continuation in
             RunLoop.main.perform { MainActor.assumeIsolated { continuation.resume(returning: work()) } }
         }

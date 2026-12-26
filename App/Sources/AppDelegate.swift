@@ -1,5 +1,6 @@
 import AppKit
 import MintCore
+import MintPlugins
 import MintSpeech
 import MintTerminal
 import MintUI
@@ -13,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sounds = SoundPlayer()
     private let menu: MainMenu
     private let updates: UpdateCoordinator
+    private let plugins: PluginCenter
+    private static let bundledPlugins = Bundle.main.resourceURL?.appendingPathComponent("Plugins", isDirectory: true)
     private var quick: QuickTerminal?
     private var guide: GuideWindowController?
     private var globalKeys: GlobalKeys?
@@ -29,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         commands.keyOverrides = settings.value.keyBindings
         menu = MainMenu(registry: commands)
         updates = UpdateCoordinator(settings: settings, speaker: speaker, current: version)
+        let support = fixture?.home ?? URL.applicationSupportDirectory.appendingPathComponent("Mint", isDirectory: true)
+        plugins = PluginCenter(manager: PluginManager(support: support, bundled: Self.bundledPlugins, settings: settings), commands: commands, speaker: speaker, sounds: sounds)
         super.init()
     }
 
@@ -59,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         isReady = true
+        Task { await plugins.manager.startEnabled() }
         let isHandedOver = !toOpen.isEmpty
         if isHandedOver { open(toOpen) } else { openFirstWindows() }
         toOpen = []
@@ -186,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openWindow(folder: String?, asTabOf parent: NSWindow?, isQuick: Bool = false) -> TerminalWindowController? {
         let launch = launch(folder)
         do {
-            let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
+            let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version, plugins: plugins)
             controller.runInApp = { [weak self] in self?.runInApp($0) }
             controller.makeLaunch = { [unowned self] in self.launch($0) }
             controller.openWindow = { [weak self] folder, parent, command in
@@ -218,7 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showSettings() {
-        let controller = settingsWindow ?? SettingsWindowController(settings: settings, commands: commands)
+        let controller = settingsWindow ?? SettingsWindowController(settings: settings, commands: commands, plugins: plugins.manager,
+                                                                          pluginGuide: Self.bundledPlugins?.appendingPathComponent("README.md"))
         settingsWindow = controller
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
@@ -243,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         saveWindows()
         quick?.forget()
+        plugins.manager.stopAll()
         for window in windows { window.close() }
         if let app = updates.relaunchApp { UpdateInstaller.relaunchAfterQuit(app) }
     }

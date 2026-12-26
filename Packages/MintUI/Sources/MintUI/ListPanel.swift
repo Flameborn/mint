@@ -13,14 +13,16 @@ final class ListPanel: NSWindowController, NSTableViewDataSource, NSTableViewDel
     private let rows: [String]
     private var shown: [Int]
     private let actions: [Action]
+    private var onCancel: (() -> Void)?
     private let table = PanelTable()
     private let field = NSSearchField()
     /// Panels stay alive while they are open.
     private static var open: Set<ListPanel> = []
 
     /// `filterFirst` puts the focus in the field, for long lists one searches in.
-    static func show(_ title: String, _ rows: [String], over parent: NSWindow?, filterFirst: Bool = false, actions: [Action]) {
+    static func show(_ title: String, _ rows: [String], over parent: NSWindow?, filterFirst: Bool = false, onCancel: (() -> Void)? = nil, actions: [Action]) {
         let panel = ListPanel(title, rows, actions)
+        panel.onCancel = onCancel
         open.insert(panel)
         if let parent, let window = panel.window {
             window.setFrameOrigin(NSPoint(x: parent.frame.midX - window.frame.width / 2, y: parent.frame.midY - window.frame.height / 2))
@@ -90,12 +92,17 @@ final class ListPanel: NSWindowController, NSTableViewDataSource, NSTableViewDel
     private func run(_ action: Int) {
         guard shown.indices.contains(table.selectedRow) else { return NSSound.beep() }
         let row = shown[table.selectedRow]
+        onCancel = nil
         // The action works on the terminal, which has to be in front again.
         close()
         actions[action].run(row)
     }
 
-    func windowWillClose(_ notification: Notification) { Self.open.remove(self) }
+    func windowWillClose(_ notification: Notification) {
+        Self.open.remove(self)
+        onCancel?()
+        onCancel = nil
+    }
 
     // MARK: Filtering
 

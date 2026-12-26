@@ -76,6 +76,13 @@ public final class CommandRegistry<Context> {
         }
     }
 
+    /// Takes a command away (a plugin was turned off). Keys the user gave it stay for its return.
+    public func unregister(_ id: CommandID) {
+        commands[id] = nil
+        order.removeAll { $0 == id }
+        defaults = defaults.filter { $0.value != id }
+    }
+
     public func command(_ id: CommandID) -> Command? { commands[id] }
     public var allCommands: [Command] { order.compactMap { commands[$0] } }
 

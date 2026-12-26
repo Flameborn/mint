@@ -1,0 +1,8 @@
+{
+  "id": "com.flameborn.git-in-words",
+  "name": "Git in Words",
+  "version": "1.0",
+  "description": "Ctrl+Shift+G says the branch and what changed in the terminal's folder, without a command in the terminal.",
+  "author": "Flameborn",
+  "permissions": ["shell"]
+}

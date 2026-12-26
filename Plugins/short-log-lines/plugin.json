@@ -1,0 +1,7 @@
+{
+  "id": "com.flameborn.short-log-lines",
+  "name": "Short Log Lines",
+  "version": "1.0",
+  "description": "Leaves out the date and time at the start of log lines, and the rest of very long lines. The screen stays as it is.",
+  "author": "Flameborn"
+}

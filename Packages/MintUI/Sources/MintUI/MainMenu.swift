@@ -62,7 +62,13 @@ public final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         setKeys(menu)
     }
 
-    public func menuNeedsUpdate(_ menu: NSMenu) { setKeys(menu) }
+    public func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu.title == PluginCenter.menu else { return setKeys(menu) }
+        // Its commands come and go.
+        menu.removeAllItems()
+        addCommands(of: menu.title, to: menu)
+        if menu.items.isEmpty { menu.addItem(withTitle: "No Commands", action: nil, keyEquivalent: "") }
+    }
 
     /// The keys as they are bound now. Only keys with Cmd: the others would be taken from the shell
     /// in windows that are not terminals.

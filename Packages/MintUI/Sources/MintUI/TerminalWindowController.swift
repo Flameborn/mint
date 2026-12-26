@@ -40,11 +40,13 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     /// Opens another window; set by the app.
     public var openWindow: ((_ folder: String?, _ asTabOf: NSWindow?, _ command: String?) -> Void)?
     private let home: URL
+    private let plugins: PluginCenter?
     public var showSettings: (() -> Void)?
     public var onClose: ((TerminalWindowController) -> Void)?
 
-    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String) throws {
+    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String, plugins: PluginCenter? = nil) throws {
         self.settings = settings
+        self.plugins = plugins
         self.commands = commands
         home = launch.environment["HOME"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
         self.speaker = speaker
@@ -81,6 +83,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     private func connect(_ pane: TerminalPane) {
         pane.session.delegate = self
+        pane.session.plugins = plugins
         pane.terminal.runCommand = { [weak self] in self?.run($0) ?? false }
         pane.terminal.isReviewKey = { [commands] in commands.command(for: $0, reviewing: false) != nil }
         pane.terminal.onFocus = { [weak self, weak pane] in

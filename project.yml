@@ -14,6 +14,7 @@ packages:
   MintReader: { path: Packages/MintReader }
   MintSpeech: { path: Packages/MintSpeech }
   MintUpdates: { path: Packages/MintUpdates }
+  MintPlugins: { path: Packages/MintPlugins }
   MintUI: { path: Packages/MintUI }
 
 targets:
@@ -26,6 +27,13 @@ targets:
       - path: App/Resources/AppIcon.icon
         buildPhase: resources
       - path: LICENSE
+        buildPhase: resources
+      # LuaJIT's licence asks to come along.
+      - path: Vendor/luajit/LuaJIT/COPYRIGHT
+        buildPhase: resources
+      # The plugin guide and the plugins that Mint comes with.
+      - path: Plugins
+        type: folder
         buildPhase: resources
     info:
       path: App/Resources/Info.plist
@@ -77,6 +85,7 @@ targets:
       - package: MintReader
       - package: MintSpeech
       - package: MintUpdates
+      - package: MintPlugins
       - package: MintUI
 
   MintUITests:

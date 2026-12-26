@@ -1,0 +1,7 @@
+{
+  "id": "com.flameborn.test-summary",
+  "name": "Test Summary",
+  "version": "1.0",
+  "description": "After tests ran, says how many passed and failed and the first that failed. Knows cargo, go, jest, pytest, Swift and vitest.",
+  "author": "Flameborn"
+}

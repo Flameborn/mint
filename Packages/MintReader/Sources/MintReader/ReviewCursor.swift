@@ -201,6 +201,31 @@ public final class ReviewCursor {
         return lines
     }
 
+    /// What the last command printed, or the running one so far, wherever the review cursor is; at most
+    /// the last 5000 lines.
+    public func outputOfLastCommand() -> [String] {
+        var end = engine.cursor.row
+        func isPrompt(_ row: ScreenRow) -> Bool { row.cells.contains { $0.content == .prompt } }
+        func text(_ row: ScreenRow) -> String { row.cells.filter { $0.content == .output && !$0.isWideTail }.map { $0.text.isEmpty ? " " : $0.text }.joined().trimmingTrailingSpaces }
+        if isPrompt(row(end)) {
+            // Prompts may have several lines; one with a command in it is the last command's.
+            while end > 0, isPrompt(row(end - 1)), !row(end - 1).cells.contains(where: { $0.content == .input && !$0.text.isEmpty }) { end -= 1 }
+        } else {
+            end += 1
+        }
+        var lines: [String] = [], start = end
+        reading: while start > 0, end - start < 5000 {
+            let from = max(0, start - 200)
+            for row in engine.rows(from..<start).reversed() {
+                if isPrompt(row) { break reading }
+                lines.append(text(row))
+            }
+            start = from
+        }
+        while lines.first?.isEmpty == true { lines.removeFirst() }
+        return lines.reversed()
+    }
+
     private var outputRows: Range<Int> {
         var index = position.row
         func isCommand(_ i: Int) -> Bool { row(i).cells.contains { $0.content == .prompt } }

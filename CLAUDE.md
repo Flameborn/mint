@@ -21,7 +21,7 @@ Read `progress.md` (state, decisions, open questions) at the start of every sess
 ## Commands
 
 ```sh
-scripts/bootstrap.sh                                      # once after cloning: builds libghostty-vt (needs Zig 0.17)
+scripts/bootstrap.sh                                      # once after cloning: builds libghostty-vt (needs Zig 0.17) and LuaJIT
 xcodegen generate                                         # after cloning and after editing project.yml or adding app files
 xcodebuild -project Mint.xcodeproj -scheme Mint -configuration Debug -derivedDataPath build/DerivedData build
 swift test --package-path Packages/MintReader             # one package; add --filter TypingTests or --filter FishTests/...
@@ -45,6 +45,8 @@ One SwiftPM package per module, each depending only on those above it:
 | `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `LineMeter` (spinners and progress bars), `ActionFinder`, `TriggerSet`, `SpokenText`, `Indentation`, `StyleNames` |
 | `MintSpeech` | `Speaker`, `SpeechQueue`, `SoundPlayer`, the two voices, `Announcement` (from Basil) |
 | `MintUpdates` | `UpdateFeed`, `UpdateInstaller` (from Basil): the newest GitHub release, its checks and its installation |
+| `Vendor/luajit` | LuaJIT, built by `build.sh` into an xcframework (`CLuaJIT`); used by `MintPlugins` alone |
+| `MintPlugins` | Lua plugins: `PluginManager`, `Plugin` (every `mint` function), `LuaRuntime`, `Prelude`. It knows terminals only as the protocols in `PluginHost` |
 | `MintUI` | `TerminalSession`, `TerminalView`, windows, `BuiltinCommands`, `ListPanel` (every list window), menus, settings |
 | `App/` | `AppDelegate` and the UI test fixture |
 
@@ -102,6 +104,15 @@ Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, mes
 ### Updates
 
 `UpdateCoordinator` in MintUI. An automatic check (Release builds only) never opens a window, because a key typed for the shell would answer it: it speaks and renames the menu item. Modal windows opened from a task go through `outsideTheQueue`, or they would hold up the main queue and with it every terminal.
+
+### Plugins
+
+`Plugins/README.md` is the guide for users and the list of functions: change it with the API. `PluginCenter` in MintUI is the host; `TerminalSession` tells events and asks reading rules in `read()`.
+
+- Each plugin has a Lua state on its own queue. A function that needs the main actor answers `.wait`, which suspends the Lua coroutine, so the queue is never held.
+- The only call the main thread waits for is `PluginManager.read` (0.1 s at most). Work of the main actor from there would be a deadlock until the time is over.
+- `LuaRuntime.close` interrupts running code through a hook (`CLuaInterrupt`), which works only while the JIT compiler is off.
+- `finish` events go out in `read()`, not when the shell reports the end, because only then the screen has the whole output.
 
 ### Security
 

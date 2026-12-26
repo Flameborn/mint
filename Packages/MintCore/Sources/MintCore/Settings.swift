@@ -71,6 +71,17 @@ public enum EmojiReading: String, Codable, Sendable, CaseIterable {
     case none
 }
 
+/// Whether a plugin is on, and the permissions it was given, by their names.
+public struct PluginSetting: Codable, Sendable, Equatable {
+    public var enabled: Bool
+    public var granted: [String]
+
+    public init(enabled: Bool, granted: [String]) {
+        self.enabled = enabled
+        self.granted = granted
+    }
+}
+
 /// What opens when Mint starts.
 public enum LaunchWindows: String, Codable, Sendable, CaseIterable {
     case new, last
@@ -145,6 +156,9 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var checksForUpdates = true
     /// The version that was skipped.
     public var skippedUpdate: String?
+    // Plugins
+    /// By the plugin's id.
+    public var plugins: [String: PluginSetting] = [:]
     // Keys
     public var keyBindings: [KeyBindingOverride] = []
 
@@ -200,6 +214,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.triggers, \.triggers, &s)
         read(.checksForUpdates, \.checksForUpdates, &s)
         read(.skippedUpdate, \.skippedUpdate, &s)
+        read(.plugins, \.plugins, &s)
         read(.keyBindings, \.keyBindings, &s)
         s.suggestionDelay = s.suggestionDelay.clamped(to: 0.1...5)
         s.completionDelay = s.completionDelay.clamped(to: 0...3)
