@@ -39,6 +39,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - The action key is Return in the review layer and Enter on the keypad, with Shift the menu. Back to the Cursor is Backspace and keypad Shift+0; a selection starts with R and keypad Shift+5.
 - Basil shows what Mint sends in its active pane, in the current tab.
 - Basil's Start menu runs commands for a terminal in the chosen one: Mint, WezTerm, iTerm2 or Terminal.
+- GitHub blocks `pull_request_target` in public repositories since 2026-12-02, so the Changelog workflow had stopped. The owner chose to do without that event instead of allowing it: `pull_request` checks the description with a token that can only read, and a push to master adds the entries of the pull requests it merged (`scripts/changelog-pr.py --push`). Basil does the same.
 
 ## Decided by Claude (change if wrong)
 
