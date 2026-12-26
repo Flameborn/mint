@@ -88,13 +88,34 @@ public struct ScreenSnapshot: Sendable, Equatable {
     public var cursorRow: Int
     public var cursorColumn: Int
     public var isAlternate: Bool
+    /// Programs hide the cursor when it says nothing about where the user is.
+    public var cursorIsVisible: Bool
 
-    public init(rows: [ScreenRow], cursorRow: Int, cursorColumn: Int, isAlternate: Bool = false) {
+    public init(rows: [ScreenRow], cursorRow: Int, cursorColumn: Int, isAlternate: Bool = false, cursorIsVisible: Bool = true) {
         self.rows = rows
         self.cursorRow = cursorRow
         self.cursorColumn = cursorColumn
         self.isAlternate = isAlternate
+        self.cursorIsVisible = cursorIsVisible
     }
+}
+
+extension ScreenSnapshot {
+    /// The background most of the screen has. Themes of Neovim and others set their own on every
+    /// cell, which then highlights nothing.
+    public var plainBackground: ScreenColor {
+        var counts: [ScreenColor: Int] = [:], total = 0
+        for row in rows {
+            total += row.cells.count
+            for cell in row.cells where cell.style.background != .standard { counts[cell.style.background, default: 0] += 1 }
+        }
+        return counts.first { $0.value * 2 > total }?.key ?? .standard
+    }
+}
+
+extension ScreenStyle {
+    /// Highlighted on a screen with this plain background.
+    public func isHighlighted(on plain: ScreenColor) -> Bool { isHighlighted && (flags.contains(.inverse) || background != plain) }
 }
 
 extension String {

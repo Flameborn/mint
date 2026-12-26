@@ -185,6 +185,64 @@ struct HighlightTests {
         #expect(r.after(.up, "\u{1b}[H") == ["Hello"])
         #expect(r.after(nil, "\u{1b}[?1049l") == [])
     }
+
+    @Test func whatAProgramPrintsAfterClosingIsRead() {
+        let r = Reading(prompt + "fzf")
+        #expect(r.after(.enter, "\r\n\u{1b}]133;C\u{7}\u{1b}[?1049h") == [])
+        // The first thing drawn is the program opening, also when it comes later.
+        #expect(r.after(nil, "\u{1b}[Happle\r\n~\r\n> ") == ["apple", ">"])
+        #expect(r.after(.enter, "\u{1b}[?1049lapple\r\n\u{1b}]133;D;0\u{7}" + prompt) == ["apple", "~>"])
+        #expect(r.after(nil, "") == [])
+    }
+
+    @Test func choiceOfAPickerBelowTheCommandIsRead() {
+        let r = Reading(prompt + "fzf")
+        _ = r.after(.enter, "\r\n\u{1b}]133;C\u{7}")
+        _ = r.after(nil, "+----\r\n> \r\n  apple\u{1b}[A\u{1b}[3G")
+        #expect(r.after(.enter, "\u{1b}[A\r\u{1b}[Japple\r\n" + prompt) == ["apple", "~>"])
+    }
+
+    @Test func statusLineAboveTheLastRowIsNoItem() {
+        func status(_ text: String) -> String {
+            "\u{1b}[9;1H\u{1b}[7m" + ("t.txt" + String(repeating: " ", count: 30) + text).padding(toLength: 60, withPad: " ", startingAt: 0) + "\u{1b}[0m"
+        }
+        let r = Reading("\u{1b}[?1049h\u{1b}[Hfirst\r\nsecond" + status("1,1") + "\u{1b}[H")
+        #expect(r.after(.down, status("2,1") + "\u{1b}[2;1H") == ["second"])
+        #expect(r.after(.right, status("2,2") + "\u{1b}[2;2H") == ["e"])
+        // Scrolled under a cursor that stayed.
+        #expect(r.after(.down, status("3,2") + "\u{1b}[2;1Hthird \u{1b}[2;2H") == ["third"])
+    }
+
+    @Test func themesWithTheirOwnBackgroundHighlightNothing() {
+        func menu(_ chosen: Int) -> String {
+            "\u{1b}[48;2;20;22;27m\u{1b}[H\u{1b}[2J" + (0..<4).map { ($0 == chosen ? "\u{1b}[44m" : "") + "Item \($0)\u{1b}[48;2;20;22;27m\r\n" }.joined() + "\u{1b}[H"
+        }
+        let r = Reading("\u{1b}[?1049h" + menu(0))
+        #expect(HighlightTracker.runs(r.engine.snapshot()).map(\.text) == ["Item 0"])
+        #expect(r.after(.down, menu(1)) == ["Item 1"])
+        #expect(ScreenRegion.around(row: 6, column: 3, in: r.engine.snapshot()).rows.count > 1)
+    }
+
+    @Test func programsThatHideTheCursorAreReadByTheirHighlight() {
+        func list(_ chosen: Int, _ hints: String) -> String {
+            "\u{1b}[H\u{1b}[J" + (0..<3).map { "\u{2502}" + ($0 == chosen ? "\u{1b}[44m" : "") + "Item \($0)   \u{1b}[0m\u{2502}\r\n" }.joined() + "\u{1b}[10;1H" + hints
+        }
+        let r = Reading("\u{1b}[?1049h\u{1b}[?25l" + list(0, "keys: a"))
+        #expect(r.after(.down, list(1, "keys: a")) == ["Item 1"])
+        #expect(r.after(.character, list(2, "keys: a")) == ["Item 2"])
+        // A dialog with a list, and back.
+        #expect(r.after(.character, "\u{1b}[2;4H\u{1b}[42mCopy   \u{1b}[0m\u{1b}[10;1Hkeys: b") == ["Copy"])
+        #expect(r.after(.other, list(2, "keys: a")) == ["Item 2"])
+        // One without: what is new on the screen.
+        #expect(r.after(.character, "\u{1b}[6;1HReally?\u{1b}[10;8H") == ["Really?"])
+    }
+
+    @Test func fieldInABoxIsReadWithoutWhatIsBesideIt() {
+        let r = Reading("\u{1b}[?1049h\u{1b}[Habc\u{256D}\u{2500}\u{2500}\u{2500}\u{2500}\u{256E}x\r\n[3]\u{2502}    \u{2502}y\r\nabc\u{2570}\u{2500}\u{2500}\u{2500}\u{2500}\u{256F}z\u{1b}[2;5H")
+        #expect(r.after(.character, "h") == ["h"])
+        #expect(r.after(.character, "i") == ["i"])
+        #expect(r.after(.backspace, "\u{1b}[D \u{1b}[D") == ["i"])
+    }
 }
 
 @MainActor

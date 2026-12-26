@@ -234,7 +234,8 @@ public final class TerminalEngine: @unchecked Sendable {
             let cursor = cursorPosition
             let first = total - Int(count)
             return ScreenSnapshot(rows: (0..<Int(count)).map { readRow(first + $0) },
-                                  cursorRow: cursor.row - first, cursorColumn: cursor.column, isAlternate: alternate)
+                                  cursorRow: cursor.row - first, cursorColumn: cursor.column, isAlternate: alternate,
+                                  cursorIsVisible: value(GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, true))
         }
     }
 

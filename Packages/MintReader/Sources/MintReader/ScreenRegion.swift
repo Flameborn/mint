@@ -30,8 +30,9 @@ public struct ScreenRegion: Equatable, Sendable {
         }
         func isVertical(_ r: Int, _ c: Int) -> Bool { character(r, c).map(vertical.contains) ?? false }
         /// A single bar in a text is no border: it has to go on above or below.
-        func goesOn(_ r: Int, _ c: Int) -> Bool { isVertical(r, c) || (character(r, c).map { ("\u{250C}"..."\u{256C}").contains($0) } ?? false) }
+        func goesOn(_ r: Int, _ c: Int) -> Bool { isVertical(r, c) || (character(r, c).map { ("\u{250C}"..."\u{2570}").contains($0) } ?? false) }
         func isBorder(_ c: Int) -> Bool { isVertical(row, c) && (goesOn(row - 1, c) || goesOn(row + 1, c)) }
+        let plain = screen.plainBackground
         var left = 0, right = width
         for c in stride(from: min(column, width - 1), through: 0, by: -1) where isBorder(c) && c != column { left = c + 1; break }
         for c in min(column + 1, width)..<max(width, column + 1) where isBorder(c) { right = c; break }
@@ -41,9 +42,9 @@ public struct ScreenRegion: Equatable, Sendable {
             if left > 0, !isVertical(r, left - 1) { return true }
             if right < width, !isVertical(r, right) { return true }
             let cells = (left..<right).filter { screen.rows[r].cells.indices.contains($0) }
-            let lines = cells.count { character(r, $0).map { horizontal.contains($0) || ("\u{250C}"..."\u{254B}").contains($0) } ?? false }
+            let lines = cells.count { character(r, $0).map { horizontal.contains($0) || ("\u{250C}"..."\u{254B}").contains($0) || ("\u{256D}"..."\u{2570}").contains($0) } ?? false }
             if lines * 10 >= cells.count * 6, cells.count > 3 { return true }
-            return cells.count > 3 && cells.allSatisfy { screen.rows[r].cells[$0].style.isHighlighted }
+            return cells.count > 3 && cells.allSatisfy { screen.rows[r].cells[$0].style.isHighlighted(on: plain) }
         }
         var top = row, bottom = row + 1
         if !divides(row) {
@@ -55,6 +56,18 @@ public struct ScreenRegion: Equatable, Sendable {
 }
 
 extension ScreenSnapshot {
+    /// In a full-screen program with the cursor in a box, such as a field in a dialog: only what is
+    /// in the box. The box needs its upper corners, so the cells of a table do not count.
+    func limitedToBox() -> ScreenSnapshot {
+        guard isAlternate, cursorIsVisible else { return self }
+        let box = ScreenRegion.around(row: cursorRow, column: cursorColumn, in: self)
+        guard box.rows.lowerBound > 0, box.columns.lowerBound > 0 else { return self }
+        let edge = rows[box.rows.lowerBound - 1].cells
+        guard ["\u{250C}", "\u{250F}", "\u{2554}", "\u{256D}"].contains(edge[safe: box.columns.lowerBound - 1]?.text),
+              ["\u{2510}", "\u{2513}", "\u{2557}", "\u{256E}"].contains(edge[safe: box.columns.upperBound]?.text) else { return self }
+        return limited(to: box, without: [])
+    }
+
     /// The screen with nothing on it but `region`, or without the `silenced` parts.
     func limited(to region: ScreenRegion?, without silenced: [ScreenRegion]) -> ScreenSnapshot {
         guard region != nil || !silenced.isEmpty else { return self }

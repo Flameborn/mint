@@ -11,7 +11,7 @@ Not checked yet, because no test can hear it:
 - Speech by ear: Mint's voice, its speed after a key, the suggestion sound
 - VoiceOver: that it stays quiet in the terminal while Mint's voice reads, that its own mode (`VoiceOverVoice`) neither cuts lines nor leaves long pauses, and that `stop()` silences it without a spoken blank
 - The numeric keypad on a real keyboard
-- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. htop, fzf, lazygit, tmux and Neovim are not installed here
+- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. fzf 0.76, Neovim 0.13 and lazygit 0.69 were driven through real sessions on 2026-12-26 (portable builds, not installed) and what was said was checked in text; their patterns are in `ScreenReaderTests`. htop, tmux and coding agents were not tried
 - Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
 - The UI tests since panes were added, `testPanes` among them: macOS asked for a password to allow automation. Panes are checked by package tests with real shells
@@ -83,10 +83,16 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Any key stops speech; Control alone too. The answer to a key interrupts; output waits in line, and more than 500 waiting lines are skipped and counted.
 - Defaults: character echo, "some" symbols (punctuation left to the voice), suggestion after 0.5 s, 20 ms of quiet before reading, left Option is Alt, Menlo 14, 50,000 lines.
 - Full-screen programs are read when they open and in answer to keys; what they change by themselves (clocks, meters) is not read.
+- When a full-screen program closes, what was printed since it opened is read, with the prompt.
+- Where a program hides the cursor (lazygit), letters count as commands: the chosen item is read, or what changed when no item did. When a dialog closes, the item chosen behind it is read again.
+- With the cursor in a framed box, only the line inside the frame counts, not what is beside the box.
+- Tildes that vim, Neovim and less put after the end of a file are left out when a page is read.
+- A background that most of the screen has is the program's theme, not a highlight.
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.
 
 ## Open questions
 
+- In fzf, typing can move the choice to another item. Mint says only the letter. Should it also say the item, at once or after a pause as with completions?
 - Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

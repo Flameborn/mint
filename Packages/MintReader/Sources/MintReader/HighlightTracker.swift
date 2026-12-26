@@ -20,10 +20,11 @@ public enum HighlightTracker {
 
     static func runs(_ screen: ScreenSnapshot) -> [Run] {
         var result: [Run] = []
+        let plain = screen.plainBackground
         for (index, row) in screen.rows.enumerated() {
             var start: Int?
             for column in 0...row.cells.count {
-                let on = column < row.cells.count && row.cells[column].style.isHighlighted
+                let on = column < row.cells.count && row.cells[column].style.isHighlighted(on: plain)
                 if on, start == nil { start = column }
                 if !on, let from = start {
                     let text = row.text(from: from, to: column).trimmingCharacters(in: .whitespaces)
@@ -37,12 +38,13 @@ public enum HighlightTracker {
 
     private static func byBackground(_ before: ScreenSnapshot, _ after: ScreenSnapshot) -> String? {
         let old = runs(before)
-        let new = runs(after).filter { !old.contains($0) }
+        let new = runs(after).filter { !old.contains($0) && !isStatusLine($0, before, after) }
         guard !new.isEmpty else { return nil }
         // Best: the text was there already and only now got its highlight.
+        let plain = before.plainBackground
         let lit = new.filter { run in
             let was = before.rows[run.row]
-            let wasLit = run.columns.contains { $0 < was.cells.count && was.cells[$0].style.isHighlighted }
+            let wasLit = run.columns.contains { $0 < was.cells.count && was.cells[$0].style.isHighlighted(on: plain) }
             return !wasLit && was.text(from: run.columns.lowerBound, to: run.columns.upperBound).trimmingCharacters(in: .whitespaces) == run.text
         }
         if !lit.isEmpty { return joined(lit) }
@@ -53,6 +55,30 @@ public enum HighlightTracker {
             return !(isBar && (run.row == after.rows.count - 1 || run.row == 0))
         }
         return items.count == 1 ? items[0].text : nil
+    }
+
+    /// A bar over the whole width that stayed in its row while the cursor went elsewhere, or that
+    /// still starts with the same word before a wide gap: Neovim's file name and position.
+    private static func isStatusLine(_ run: Run, _ before: ScreenSnapshot, _ after: ScreenSnapshot) -> Bool {
+        guard after.cursorIsVisible, run.row != after.cursorRow, run.columns.count >= after.rows[run.row].cells.count - 1,
+              let old = runs(before).first(where: { $0.row == run.row }), old.columns == run.columns else { return false }
+        if (before.cursorRow, before.cursorColumn) != (after.cursorRow, after.cursorColumn) { return true }
+        return run.text.contains("    ") && old.text.prefix { $0 != " " } == run.text.prefix { $0 != " " }
+    }
+
+    /// For programs that hide the cursor: the chosen item when a key changed more than one, as when
+    /// a dialog closes. `known` are items read before, the last one at the end.
+    static func chosen(before: ScreenSnapshot, after: ScreenSnapshot, known: [String]) -> String? {
+        guard before.rows.count == after.rows.count else { return nil }
+        let old = runs(before), now = runs(after)
+        let new = now.filter { run in
+            let isBar = run.columns.count >= after.rows[run.row].cells.count - 1 && (run.row == 0 || run.row == after.rows.count - 1)
+            // Partly covered by a dialog is not newly chosen.
+            return !isBar && !old.contains { $0 == run || ($0.row == run.row && $0.columns.count > run.columns.count && $0.text.contains(run.text)) }
+        }
+        // A dialog closed beside the item that was chosen all along.
+        if new.isEmpty, old.contains(where: { !now.contains($0) }) { return known.last { item in now.contains { $0.text == item } } }
+        return known.last { item in new.contains { $0.text == item } } ?? new.first?.text
     }
 
     /// An item over several rows is read whole; of separate ones, the first.

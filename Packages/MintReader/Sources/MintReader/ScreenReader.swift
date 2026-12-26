@@ -63,6 +63,12 @@ public final class ScreenReader {
     private var key: (kind: KeyKind, time: TimeInterval)?
     private var suggestionStyles: Set<ScreenStyle> = []
     private var lastLineReading: TimeInterval = 0
+    /// Where reading stopped when a full-screen program opened. It goes on there when it closes.
+    private var markBeforeProgram: TextMark?
+    /// A full-screen program opened, but has not drawn anything yet.
+    private var isOpening = false
+    /// Chosen items that were read, for programs that hide the cursor.
+    private var chosenItems: [String] = []
 
     /// In full-screen programs: only this part is read, and also when it changes by itself.
     public private(set) var region: ScreenRegion?
@@ -82,7 +88,7 @@ public final class ScreenReader {
     /// Takes the screen as it is now, without reading it.
     private func startOver() {
         screen = snapshot()
-        line = InputLine(screen, suggestionStyles: suggestionStyles)
+        line = InputLine(screen.limitedToBox(), suggestionStyles: suggestionStyles)
     }
 
     private func snapshot() -> ScreenSnapshot {
@@ -115,7 +121,7 @@ public final class ScreenReader {
         let now = snapshot()
         let cursor = engine.cursor
         let nowFirst = cursor.row - now.cursorRow
-        var nowLine = InputLine(now, suggestionStyles: suggestionStyles)
+        var nowLine = InputLine(now.limitedToBox(), suggestionStyles: suggestionStyles)
         let reply = key.flatMap { time - $0.time <= Self.replyTime ? $0.kind : nil }
         learnSuggestionStyle(now, &nowLine, reply)
         guard now != screen || nowFirst != firstRow else { return [] }
@@ -133,18 +139,33 @@ public final class ScreenReader {
 
         var result: [Spoken]
         if now.isAlternate != before.isAlternate {
-            // A full-screen program opened: read its screen. One closed: the old screen is back.
-            if !now.isAlternate {
+            if now.isAlternate {
+                // A full-screen program opened: read its screen.
+                if let markBeforeProgram { engine.release(markBeforeProgram) }
+                markBeforeProgram = readMark
+                readMark = nil
+                isOpening = now.rows.allSatisfy(\.isBlank)
+                chosenItems = []
+                result = settings.speaksOutput ? lines(now.rows, inProgram: true) : []
+            } else {
+                // One closed: the old screen is back. What was printed since then is new, such as
+                // the choice made in fzf.
                 region = nil
                 silenced = []
+                let start = markBeforeProgram.flatMap(engine.position)
+                if let markBeforeProgram { engine.release(markBeforeProgram) }
+                markBeforeProgram = nil
+                result = start.map { $0 < cursor ? newText(from: $0, to: cursor) : [] } ?? []
             }
-            result = now.isAlternate && settings.speaksOutput ? lines(now.rows) : []
+        } else if now.isAlternate, isOpening {
+            isOpening = now.rows.allSatisfy(\.isBlank)
+            result = settings.speaksOutput ? lines(now.rows, inProgram: true) : []
         } else if now.isAlternate {
             result = reply.map { answer($0, before, now, beforeLine, nowLine, sameLine: before.cursorRow == now.cursorRow) } ?? []
             if result.isEmpty, region != nil, settings.speaksOutput {
                 // Lines that only moved, because the part scrolled, are not new.
                 var old = Dictionary(before.rows.map { ($0.trimmedText.trimmingCharacters(in: .whitespaces), 1) }, uniquingKeysWith: +)
-                result = lines(now.rows).filter { line in
+                result = lines(now.rows, inProgram: true).filter { line in
                     guard let count = old[line.text], count > 0 else { return true }
                     old[line.text] = count - 1
                     return false
@@ -171,6 +192,13 @@ public final class ScreenReader {
                           _ beforeFirst: Int, _ nowFirst: Int, _ cursor: ScreenPosition, _ mark: ScreenPosition?,
                           _ reply: KeyKind?, _ time: TimeInterval) -> [Spoken] {
         let sameLine = beforeFirst + beforeLine.rows.lowerBound == nowFirst + nowLine.rows.lowerBound
+        // A picker below the command removed itself, and what it printed stands in its place, before
+        // the mark.
+        if reply == .enter, nowLine.isMarked, !beforeLine.isMarked, !before.rows[before.cursorRow].isBlank,
+           engine.rows(beforeFirst + before.cursorRow..<beforeFirst + before.cursorRow + 1).first?.trimmedText != before.rows[before.cursorRow].trimmedText {
+            return changedRows(before, now, beforeFirst, nowFirst, onlyAbove: true)
+                + newText(from: ScreenPosition(row: cursor.row, column: 0), to: cursor)
+        }
         if sameLine {
             // A prompt behind output that was read already, or what a command prints right away.
             if reply == .enter || (nowLine.isMarked && !beforeLine.isMarked), let mark, mark < cursor {
@@ -260,8 +288,9 @@ public final class ScreenReader {
         }.map(\.element))
     }
 
-    private func lines(_ rows: [ScreenRow]) -> [Spoken] {
-        rows.map { row in
+    /// `inProgram`: vim, Neovim and less put a tilde in each row after the end of the file.
+    private func lines(_ rows: [ScreenRow], inProgram: Bool = false) -> [Spoken] {
+        rows.filter { !inProgram || $0.trimmedText != "~" }.map { row in
             let text = row.text().trimmingCharacters(in: .whitespaces)
             return Spoken(text, Percentage.find(text) == nil ? .output : .progress,
                           color: row.cells.first { $0.style.text != .standard && !$0.text.isEmpty && $0.text != " " }?.style.text,
@@ -273,8 +302,19 @@ public final class ScreenReader {
 
     private func answer(_ key: KeyKind, _ before: ScreenSnapshot, _ now: ScreenSnapshot,
                         _ old: InputLine, _ new: InputLine, sameLine: Bool) -> [Spoken] {
-        if settings.tracksHighlight, key != .character, key != .backspace, let item = HighlightTracker.movedTo(before: before, after: now) {
+        // Where a program hides the cursor, letters are commands, and only the highlight shows
+        // where the user is.
+        let hidesCursor = now.isAlternate && !now.cursorIsVisible
+        func say(_ item: String) -> [Spoken] {
+            chosenItems = chosenItems.suffix(20).filter { $0 != item } + [item]
             return [Spoken(item, .reply)]
+        }
+        if settings.tracksHighlight, hidesCursor || (key != .character && key != .backspace), let item = HighlightTracker.movedTo(before: before, after: now) {
+            return say(item)
+        }
+        if hidesCursor, before.cursorRow == now.cursorRow, before.cursorColumn == now.cursorColumn {
+            if settings.tracksHighlight, let item = HighlightTracker.chosen(before: before, after: now, known: chosenItems) { return say(item) }
+            return lines(now.rows.indices.filter { !now.rows[$0].isBlank && now.rows[$0].trimmedText != before.rows[safe: $0]?.trimmedText }.map { now.rows[$0] }, inProgram: true)
         }
         if sameLine {
             if let edit = readEdit(key, old, new) { return edit }
@@ -285,7 +325,7 @@ public final class ScreenReader {
         }
         // Moved to another line: the line, or in full-screen programs that drew a new page, the page.
         let changed = now.rows.indices.filter { !now.rows[$0].isBlank && now.rows[$0].trimmedText != before.rows[safe: $0]?.trimmedText }
-        if !new.isMarked, changed.count > now.rows.count / 2, key != .up, key != .down { return lines(changed.map { now.rows[$0] }) }
+        if !new.isMarked, changed.count > now.rows.count / 2, key != .up, key != .down { return lines(changed.map { now.rows[$0] }, inProgram: now.isAlternate) }
         let text = new.text.trimmingCharacters(in: .whitespaces)
         return [Spoken(text.isEmpty ? "blank" : text, .reply, indent: Indentation.of(new.text))]
     }
