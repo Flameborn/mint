@@ -86,6 +86,38 @@ struct RegionTests {
         #expect(r.moveCell(across: 1, down: 0) == "No table")
     }
 
+    /// Moving by lines stays in the column, also over lines that end before it.
+    @Test func linesKeepTheColumn() {
+        let r = review(["NAME    STATUS", "web-1   Running", "short", "", "\u{65E5}\u{672C}\u{8A9E}\u{65E5}\u{672C}", "web-22  Failed"])
+        _ = r.moveWord(1)
+        #expect(r.moveLine(1) == "web dash 1 Running")
+        #expect(r.word() == "Running")
+        _ = r.moveCharacter(1)
+        #expect(r.moveLine(1) == "short")
+        #expect(r.word() == "blank")
+        _ = r.moveLine(1)
+        _ = r.moveLine(1)
+        // The second half of a wide character is not a place of its own.
+        #expect(r.position.column == 8)
+        _ = r.moveLine(1)
+        #expect(r.position.column == 9 && r.word() == "Failed")
+        #expect(r.moveLine(-3) == "short")
+        #expect(r.moveCharacter(-1) == "t")
+        _ = r.moveLine(1)
+        #expect(r.moveCharacter(-1).hasSuffix("space") && r.position.column == 0)
+        #expect(r.moveCharacter(-1).hasPrefix("Start, "))
+    }
+
+    /// Lines after a command are read from their start, though its line is entered behind the prompt.
+    @Test func linesAfterACommandStartAtTheirStart() {
+        let r = review(["\u{1b}]133;A\u{7}prompt> \u{1b}]133;B\u{7}ls\u{1b}]133;C\u{7}", "one two three"])
+        _ = r.moveToBottom()
+        _ = r.moveCommand(-1)
+        #expect(r.position.column == 8)
+        _ = r.moveLine(1)
+        #expect(r.word() == "one")
+    }
+
     private func review(_ lines: [String]) -> ReviewCursor {
         let e = TerminalEngine(columns: 80, rows: 14, scrollbackLines: 10, version: "t")
         e.process(lines.joined(separator: "\r\n") + "\r\n")

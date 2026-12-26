@@ -57,6 +57,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Mint can be controlled with Shortcuts and AppleScript.
 - Cmd+Q asks while a command runs in any tab or pane: Quit, Don't Quit, and a checkbox "Never ask again".
 - Previous and next word in the review stay in the line, as characters do.
+- The review cursor keeps its column when it moves between lines, if possible, so that tables are easier to read.
 - Cmd+S turns the reading of new output on and off, and says only "Speech on" or "Speech off". (Q in the review layer stays, because S is the exit status there.)
 - Keys can be defined that send a command with Return.
 - Cursor tracking can be turned on and off, as in TDSR. On, the review cursor goes to the line of the cursor and follows it; off, it moves freely, also while new text is printed.
@@ -66,6 +67,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 
 - The review layer's design: Cmd+R or keypad Clear turns it on, Escape off. All keys are in `BuiltinCommands.swift`.
 - Cursor tracking is on at first, for all windows, and is kept. Its keys are Cmd+Option+R and O in the review layer. On, it follows also in the review layer, whenever the program's cursor moved, but not during a selection. Off, typing and leaving the review layer keep the place too; only Back to the Cursor goes there. Until it is first moved, the review cursor is at the cursor either way.
+- The kept column: moving by line and by page keeps it. Until a move within a line (word, character, start, end, table cell, a match of the search) it is the start of the line, not the column of the program's cursor. On a line that ends before it the cursor stands behind the text, and a word or character there is blank, because the last word would belong to another column; left goes to the last character. Top, bottom, commands, errors and marks begin at the start of the line again.
 - Typing scrolls down, but not while the review layer is on.
 - Tables: up to three lines above a table that do not name its columns (the month of `cal`, or a command line without marks) are titles: half of their words stand over several columns, or half of the columns have no word. A title is read whole, as one cell: left and right say Start and End there. This needs at least three lines below the titles, since fewer have common gaps by chance.
 - Ctrl+Page Down goes to the last line, not to the first line of the last screen. On the keypad, Shift+Minus and Shift+Plus are top and bottom of the screen.

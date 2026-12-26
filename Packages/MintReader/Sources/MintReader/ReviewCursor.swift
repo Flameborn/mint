@@ -13,6 +13,9 @@ public final class ReviewCursor {
     private var cursorMark: TextMark?
     /// Where a selection was started.
     private var anchor: TextMark?
+    /// The column that moving by lines and pages keeps, so that a table can be read down a column.
+    /// The start of the line until a move within a line chooses another.
+    private var keptColumn = 0
     public var settings: MintSettings
     private var indentation = Indentation()
 
@@ -31,16 +34,27 @@ public final class ReviewCursor {
         for old in [mark, cursorMark] { if let old { engine.release(old) } }
         mark = nil
         cursorMark = nil
+        keptColumn = 0
     }
 
     /// Whether the program's cursor moved since this one was.
     public var isLeftBehind: Bool { isPlaced && cursorMark.flatMap(engine.position) != engine.cursor }
 
-    private func move(to position: ScreenPosition) {
+    private func move(to position: ScreenPosition, keeping column: Int? = nil) {
+        keptColumn = column ?? position.column
         let new = engine.mark(position), cursor = engine.mark(engine.cursor)
         for old in [mark, cursorMark] { if let old { engine.release(old) } }
         mark = new
         cursorMark = cursor
+    }
+
+    /// To a line, in the kept column. That may be behind its text: in a table the cell is empty then,
+    /// and the last word of the line would belong to another column.
+    private func move(toRow index: Int) {
+        let cells = row(index).cells
+        var column = min(keptColumn, max(0, cells.count - 1))
+        if column > 0, cells[column].isWideTail { column -= 1 }
+        move(to: ScreenPosition(row: index, column: column), keeping: keptColumn)
     }
 
     private func row(_ index: Int) -> ScreenRow { engine.rows(index..<index + 1).first ?? ScreenRow(cells: []) }
@@ -76,7 +90,7 @@ public final class ReviewCursor {
         let target = position.row + delta
         if target < 0 { return "Top, " + line() }
         if target > lastRow { return "Bottom, " + line() }
-        move(to: ScreenPosition(row: target, column: 0))
+        move(toRow: target)
         return line()
     }
 
@@ -84,7 +98,7 @@ public final class ReviewCursor {
     public func movePage(_ direction: Int) -> String {
         let page = max(1, engine.visibleRows.count - 1), last = lastRow, old = position.row
         let target = (old + direction * page).clamped(to: 0...last)
-        move(to: ScreenPosition(row: target, column: 0))
+        move(toRow: target)
         return (target == old ? (direction < 0 ? "Top, " : "Bottom, ") : "") + line()
     }
 
@@ -166,9 +180,11 @@ public final class ReviewCursor {
 
     public func moveCharacter(_ delta: Int) -> String {
         let here = position, cells = row(here.row).cells
-        var column = here.column + delta
+        let text = (cells.lastIndex { $0.isWideTail || !($0.text.isEmpty || $0.text == " ") } ?? -1) + 1
+        let end = max(text, engine.cursor.row == here.row ? engine.cursor.column : 0)
+        // From behind the text, where moving by lines can lead, back to its last character.
+        var column = delta < 0 ? min(here.column, max(end, 1)) + delta : here.column + delta
         while cells.indices.contains(column), cells[column].isWideTail { column += delta }
-        let end = max(row(here.row).trimmedText.count, engine.cursor.row == here.row ? engine.cursor.column : 0)
         if column < 0 { return "Start, " + character() }
         if column > max(end, 0) || column >= cells.count { return "End, " + character() }
         move(to: ScreenPosition(row: here.row, column: column))
@@ -198,7 +214,8 @@ public final class ReviewCursor {
             let row = row(index)
             // Its first row: a command can go on in the next ones.
             if row.cells.contains(where: { $0.content == .prompt }), let start = row.cells.firstIndex(where: { $0.content == .input }) {
-                move(to: ScreenPosition(row: index, column: start))
+                // The lines after it are read from their start, not from where the prompt ended.
+                move(to: ScreenPosition(row: index, column: start), keeping: 0)
                 let command = String(row.text(from: start)).trimmingCharacters(in: .whitespaces)
                 return command.isEmpty ? "Empty command" : SpokenText(settings).line(command)
             }

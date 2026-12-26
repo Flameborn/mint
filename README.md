@@ -82,6 +82,8 @@ The numeric keypad always reviews; Shift stands for the bigger step.
 | Shift+0, Shift+5 | back to the cursor, start selecting |
 | Clear | review layer on or off |
 
+Moving by line or page keeps the column: go to a word in a table, then down, and the current word is the one below it.
+
 Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While it is on, these keys review; no other key does anything, so nothing gets into the shell by accident:
 
 | Review layer | Reads |
