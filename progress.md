@@ -76,7 +76,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - A .command or .tool script handed over by another app is run at the first prompt of a new window, as Terminal does. If macOS marked it as downloaded, Mint asks, with Do Not Run as the default. Any other file only opens its folder.
 - Triggers ask each time before they type. Notifications ask for permission when the first is due.
 - In a program without a followed part, what it changes by itself stays unread. In a followed part, lines that only scrolled are not read again.
-- Option types a symbol where the layout has an ASCII symbol there and no other way to type it with the same key (Hungarian: @, [, ], \\, |, #, and so on), else it is Alt.
+- Option types a symbol where the layout has an ASCII symbol there and no other way to type it with the same key (Hungarian: @, [, ], \\, |, #, and so on), else it is Alt. As Alt it is never reported to the engine as consumed: the engine would then send the plain letter.
 - Keypad keys with Shift that have no command do nothing.
 - Command+E for the exit status; failed commands say theirs by themselves, successful ones do not.
 - Any key stops speech; Control alone too. The answer to a key interrupts; output waits in line, and more than 500 waiting lines are skipped and counted.

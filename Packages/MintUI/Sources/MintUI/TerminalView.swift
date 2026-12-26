@@ -355,7 +355,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         if isAlt || flags.contains(.control) || flags.contains(.command) {
             var plain = flags
             plain.formIntersection(.shift)
-            send(event, TerminalKey(event: event, text: flags.contains(.control) ? nil : event.characters(byApplyingModifiers: plain)), KeyKind(chord))
+            var key = TerminalKey(event: event, text: flags.contains(.control) ? nil : event.characters(byApplyingModifiers: plain))
+            // The text was made without Option; the engine leaves out Alt if Option counts as used for it.
+            key.consumed.remove(.option)
+            send(event, key, KeyKind(chord))
             return
         }
         // Input methods and dead keys may take several keys for one text.
