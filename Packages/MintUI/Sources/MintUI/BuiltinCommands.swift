@@ -188,6 +188,10 @@ public enum BuiltinCommands {
             $0.session.isQuiet.toggle()
             $0.session.speaker.say($0.session.isQuiet ? "Speech off" : "Speech on")
         }
+        add("speech.punctuation", "Say Punctuation and Symbols", "Speech", [key("u", [.command, .option])], review: [key("u")]) {
+            $0.settingsValue.saysPunctuation.toggle()
+            $0.session.speaker.say($0.settingsValue.saysPunctuation ? "Punctuation on" : "Punctuation off")
+        }
         add("speech.code", "Code Reading: All Symbols and Indentation", "Speech", [key("c", [.command, .option])], review: [key("d")]) { $0.session.speaker.say($0.session.toggleCodeReading()) }
         add("speech.faster", "Faster", "Speech", [KeyChord(.up, [.command, .option])]) { changeRate($0, 0.02) }
         add("speech.slower", "Slower", "Speech", [KeyChord(.down, [.command, .option])]) { changeRate($0, -0.02) }

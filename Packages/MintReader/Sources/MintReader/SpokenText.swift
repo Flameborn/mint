@@ -10,7 +10,7 @@ public struct SpokenText: Sendable {
     private let pronunciations: [Pronunciation]
 
     public init(_ settings: MintSettings = MintSettings()) {
-        symbols = settings.readsCode ? .all : settings.symbols
+        symbols = !settings.saysSymbols ? .none : settings.readsCode ? .all : settings.symbols
         emoji = settings.emoji
         countsRepeated = settings.countsRepeatedSymbols
         saysCapitals = settings.saysCapitals
@@ -40,8 +40,11 @@ public struct SpokenText: Sendable {
             } else if Self.isDecoration(character) {
                 if !result.isEmpty, result.last != " " { result += " " }
             } else if let name = Self.name(character) {
-                if countsRepeated, count >= 4 {
-                    if symbols != .none { add("\(count) \(name)") }
+                if symbols == .none, !Self.pausing.contains(character) || (countsRepeated && count >= 4) {
+                    // Left out here, because voices say some symbols by themselves ("greater than").
+                    if Self.outcomes.contains(name) { add(name) } else if !result.isEmpty, result.last != " " { result += " " }
+                } else if countsRepeated, count >= 4 {
+                    add("\(count) \(name)")
                 } else if symbols == .all || (symbols == .some && !Self.pausing.contains(character)) {
                     for _ in 0..<count { add(name) }
                 } else {
@@ -54,6 +57,15 @@ public struct SpokenText: Sendable {
         result = result.trimmingCharacters(in: .whitespaces)
         // Only punctuation the voice stays silent on is nothing to say.
         return result.contains { $0.isLetter || $0.isNumber || !$0.isASCII } ? result : symbols == .none ? "" : result
+    }
+
+    /// What a key asked for: when there is nothing but symbols, they are named even if they are left out elsewhere.
+    public func answer(_ text: String) -> String {
+        let said = line(text)
+        guard said.isEmpty, symbols == .none else { return said }
+        var all = self
+        all.symbols = .all
+        return all.line(text)
     }
 
     /// The user's own words put in, in one pass: what was put in is not looked at again.
@@ -137,8 +149,11 @@ public struct SpokenText: Sendable {
         }
     }
 
-    /// Left to the voice at the "some" level: it makes the pauses and intonation from them.
+    /// Left to the voice at the levels "some" and "none": it makes the pauses and intonation from them.
     private static let pausing: Set<Character> = [".", ",", ";", ":", "?", "!", "'", "\"", "(", ")"]
+
+    /// Said at every level: test runners tell with these alone what passed.
+    private static let outcomes: Set<String> = ["check mark", "cross"]
 
     static let names: [Character: String] = [
         "!": "bang", "\"": "quote", "#": "number", "$": "dollar", "%": "percent", "&": "and", "'": "tick",

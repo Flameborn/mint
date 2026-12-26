@@ -264,6 +264,8 @@ struct ReadingSettingsView: View {
                 Level(title: "The list opens after", value: $store.value.completionDelay, range: 0...3, step: 0.1, text: milliseconds)
             }
             Section("Symbols") {
+                Switch("Say punctuation and symbols", $store.value.saysPunctuation)
+                Text("Off, they are left out everywhere, also in code reading. Single characters are still named as you type and review.").foregroundStyle(Color.primary.opacity(0.85))
                 Picker("Read symbols", selection: $store.value.symbols) {
                     Text("None").tag(SymbolLevel.none)
                     Text("Some, without punctuation").tag(SymbolLevel.some)

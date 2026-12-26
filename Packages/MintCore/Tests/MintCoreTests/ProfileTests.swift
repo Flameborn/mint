@@ -16,6 +16,20 @@ struct ProfileTests {
         #expect(own.symbols == s.symbols && own.themeDark == s.themeDark)
     }
 
+    @Test func punctuationComesBackAsItWas() throws {
+        var s = MintSettings()
+        s.symbols = .all
+        s.saysPunctuation = false
+        s = try JSONDecoder().decode(MintSettings.self, from: JSONEncoder().encode(s))
+        #expect(!s.saysPunctuation)
+        s.saysPunctuation = true
+        #expect(s.symbols == .all && s.saysSymbols)
+        s.symbols = .none
+        #expect(!s.saysPunctuation)
+        s.saysPunctuation = true
+        #expect(s.symbols == .some)
+    }
+
     @Test func survivesSavingAndMissingFields() throws {
         var s = MintSettings(), p = Profile()
         p.name = "Web"

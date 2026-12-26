@@ -349,8 +349,23 @@ struct SpokenTextTests {
         #expect(SpokenText(s).line("==========") == "10 equals")
         #expect(SpokenText(s).line("\u{2502} text \u{2502}\u{E0B0}") == "text")
         s.symbols = .none
-        #expect(SpokenText(s).line("a/b") == "a/b")
+        #expect(SpokenText(s).line("a/b") == "a b")
         #expect(SpokenText(s).line("----------").isEmpty)
+    }
+
+    @Test func punctuationOffLeavesSymbolsOut() {
+        var s = MintSettings()
+        s.saysPunctuation = false
+        s.readsCode = true
+        let text = SpokenText(s)
+        #expect(text.line("a > b | c=d ---- e") == "a b c d e")
+        #expect(text.line("it's done, see file.txt (new)") == "it's done, see file.txt (new)")
+        #expect(text.line("\u{276F} ls") == "ls")
+        #expect(text.line("\u{2713} passes") == "check mark passes")
+        #expect(text.line("->").isEmpty && text.line("...").isEmpty)
+        // Asked for with a key, a line of symbols is not told as blank.
+        #expect(text.answer("->") == "dash greater" && text.answer("a > b") == "a b" && text.answer("").isEmpty)
+        #expect(text.character(">") == "greater")
     }
 
     @Test func colours() {

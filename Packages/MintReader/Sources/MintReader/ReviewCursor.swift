@@ -69,7 +69,7 @@ public final class ReviewCursor {
     // MARK: Reading. Each returns what to say.
 
     private func say(_ row: ScreenRow) -> String {
-        let raw = row.trimmedText, text = SpokenText(settings).line(raw)
+        let raw = row.trimmedText, text = SpokenText(settings).answer(raw)
         guard !text.isEmpty else { return "blank" }
         let change = settings.readsCode ? indentation.change(to: Indentation.of(raw)) : ""
         return change.isEmpty ? text : change + ", " + text
@@ -383,7 +383,7 @@ public final class ReviewCursor {
         move(to: ScreenPosition(row: target, column: table.columns[column].lowerBound))
         let isTitle = target - top < table.titles
         let shown = isTitle ? rows[target - top].text().trimmingCharacters(in: .whitespaces) : table.cell(rows[target - top], column)
-        let text = SpokenText(settings).line(shown), cell = text.isEmpty ? "blank" : text
+        let text = SpokenText(settings).answer(shown), cell = text.isEmpty ? "blank" : text
         if across != 0, let header = table.header, target - top > table.titles { return "\(header[column]), \(cell)" }
         return cell
     }

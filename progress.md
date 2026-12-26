@@ -19,6 +19,8 @@ Not checked yet, because no test can hear it:
 
 To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Parent/Child mismatch" once; five runs after it passed. The cause is not known.
 
+Also to watch: on 2026-12-26 `otherTabsAndLongCommandsAreToldElsewhere` waited in vain for the end of its command once; three runs of all tests after it passed. The cause is not known.
+
 Tests of whole sessions run side by side, so a program that prints on a clock can be ahead of what Mint has read. Let it wait for the test instead, as `progressIsToldInSteps` does with files.
 
 ## Decisions of the owner
@@ -61,6 +63,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Cmd+S turns the reading of new output on and off, and says only "Speech on" or "Speech off". (Q in the review layer stays, because S is the exit status there.)
 - Keys can be defined that send a command with Return.
 - Cursor tracking can be turned on and off, as in TDSR. On, the review cursor goes to the line of the cursor and follows it; off, it moves freely, also while new text is printed.
+- Punctuation can be turned on and off, as in TDSR. Off, symbols such as "greater" are not spoken.
 - The settings are as in Basil: a sidebar of categories instead of the row of radio buttons, no group around the page, and one group for each added language, not one for each control.
 
 ## Decided by Claude (change if wrong)
@@ -68,6 +71,9 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - The review layer's design: Cmd+R or keypad Clear turns it on, Escape off. All keys are in `BuiltinCommands.swift`.
 - Cursor tracking is on at first, for all windows, and is kept. Its keys are Cmd+Option+R and O in the review layer. On, it follows also in the review layer, whenever the program's cursor moved, but not during a selection. Off, typing and leaving the review layer keep the place too; only Back to the Cursor goes there. Until it is first moved, the review cursor is at the cursor either way.
 - The kept column: moving by line and by page keeps it. Until a move within a line (word, character, start, end, table cell, a match of the search) it is the start of the line, not the column of the program's cursor. On a line that ends before it the cursor stands behind the text, and a word or character there is blank, because the last word would belong to another column; left goes to the last character. Top, bottom, commands, errors and marks begin at the start of the line again.
+- Punctuation (Cmd+Option+U, U in the review layer) is one switch for all windows and is kept. Off wins over profiles, rules for programs and code reading, which then tells only the indentation. On brings back the level chosen before, or "some" if that was "none".
+- With punctuation off, and at the level "none", Mint takes the symbols out itself, because the voices of macOS say some of them (">", "="). Full stops, commas, quotes, brackets and the like still go to the voice, for its pauses. Check marks and crosses are still said, since they tell what passed. Minus and percent signs are left out too. Words of the user's own for symbols are still said.
+- Single characters are named also with punctuation off, and so is what a key asked for when it has nothing but symbols: "blank" would be wrong.
 - Typing scrolls down, but not while the review layer is on.
 - Tables: up to three lines above a table that do not name its columns (the month of `cal`, or a command line without marks) are titles: half of their words stand over several columns, or half of the columns have no word. A title is read whole, as one cell: left and right say Start and End there. This needs at least three lines below the titles, since fewer have common gaps by chance.
 - Ctrl+Page Down goes to the last line, not to the first line of the last screen. On the keypad, Shift+Minus and Shift+Plus are top and bottom of the screen.

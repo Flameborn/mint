@@ -117,6 +117,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var speaksOutput = true
     public var keyEcho: KeyEcho = .characters
     public var symbols: SymbolLevel = .some
+    /// Off, symbols are left out whatever level is chosen here, in a profile or for a program, and in code reading too.
+    public var saysSymbols = true
     /// "=====" is read "5 equals".
     public var countsRepeatedSymbols = true
     public var emoji: EmojiReading = .voice
@@ -210,6 +212,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.speaksOutput, \.speaksOutput, &s)
         read(.keyEcho, \.keyEcho, &s)
         read(.symbols, \.symbols, &s)
+        read(.saysSymbols, \.saysSymbols, &s)
         read(.countsRepeatedSymbols, \.countsRepeatedSymbols, &s)
         read(.emoji, \.emoji, &s)
         read(.themeLight, \.themeLight, &s)
@@ -291,4 +294,15 @@ public final class SettingsStore {
 
     /// For AppKit code: called after each change, for as long as the store lives.
     public func onChange(_ observer: @escaping () -> Void) { observers.append(observer) }
+}
+
+extension MintSettings {
+    /// What the key for punctuation switches. Turned on, something is said even if the level was "none".
+    public var saysPunctuation: Bool {
+        get { saysSymbols && symbols != .none }
+        set {
+            saysSymbols = newValue
+            if newValue, symbols == .none { symbols = .some }
+        }
+    }
 }

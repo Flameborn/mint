@@ -444,7 +444,9 @@ final class TerminalSession {
         let text = SpokenText(settings)
         if let first = spoken.first, first.kind == .reply {
             // Already in words: characters have been named, and lines are read as they are.
-            speaker.say(spoken.map { SpeechItem(indented($0, $0.text.count > 1 ? text.line($0.text) : $0.text), Self.role($0.kind)) }.filter { !$0.text.isEmpty }, interrupting: true)
+            // On a page of several lines, those with symbols alone are left out as in output.
+            let words = spoken.count == 1 ? text.answer : text.line
+            speaker.say(spoken.map { SpeechItem(indented($0, $0.text.count > 1 ? words($0.text) : $0.text), Self.role($0.kind)) }.filter { !$0.text.isEmpty }, interrupting: true)
         } else if !isQuiet {
             var items: [SpeechItem] = []
             func sayItems() {

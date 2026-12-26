@@ -110,6 +110,7 @@ Without a keypad, Cmd+R turns the review layer on and Escape turns it off. While
 | A, W | colours and style, position |
 | S, Y, T, G, F | exit status, summary of the output, output of the command, suggestion, read on |
 | R, C | start selecting, copy |
+| U | punctuation and symbols on or off |
 | D | code reading on or off: all symbols, and indentation when it changes |
 | Q, Space | reading of new output on or off, stop speaking |
 
@@ -132,6 +133,7 @@ Anywhere:
 | Cmd+Option+T, Cmd+Option+Shift+T | start or attach tmux here, detach from it (see [tmux](#tmux)) |
 | Cmd+Option+S | the tmux sessions here: open one, make one, end one |
 | Cmd+Option+R | the review cursor follows the cursor, or stays where you put it |
+| Cmd+Option+U | punctuation and symbols on or off |
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |
