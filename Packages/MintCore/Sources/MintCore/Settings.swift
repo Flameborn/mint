@@ -151,6 +151,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var colorPitch: ColorReading = .none
     public var programRules: [ProgramRule] = []
     public var triggers: [Trigger] = []
+    // Profiles
+    public var profiles: [Profile] = []
     // Updates
     /// Asks GitHub at launch and once a day.
     public var checksForUpdates = true
@@ -214,6 +216,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.triggers, \.triggers, &s)
         read(.checksForUpdates, \.checksForUpdates, &s)
         read(.skippedUpdate, \.skippedUpdate, &s)
+        read(.profiles, \.profiles, &s)
         read(.plugins, \.plugins, &s)
         read(.keyBindings, \.keyBindings, &s)
         s.suggestionDelay = s.suggestionDelay.clamped(to: 0.1...5)

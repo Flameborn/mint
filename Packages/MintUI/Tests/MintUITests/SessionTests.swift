@@ -16,7 +16,7 @@ final class LiveSession {
     private(set) var sounds: [String] = []
     let home: URL
 
-    init(_ settings: MintSettings) throws {
+    init(_ settings: MintSettings, profile: UUID? = nil) throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("mint-session-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try Data("PS1='> '\n".utf8).write(to: home.appendingPathComponent(".zshrc"))
@@ -27,7 +27,7 @@ final class LiveSession {
         let commands = MintCommands()
         BuiltinCommands.register(in: commands)
         window = try TerminalWindowController(settings: store, commands: commands, speaker: speaker, sounds: player,
-                                              launch: ShellLaunch(shell: "/bin/zsh", folder: home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]), version: "0")
+                                              launch: ShellLaunch(shell: "/bin/zsh", folder: home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]), version: "0", profile: profile)
         window.makeLaunch = { [home] in ShellLaunch(shell: "/bin/zsh", folder: $0 ?? home.path, version: "0", base: ["HOME": home.path, "PATH": "/usr/bin:/bin"]) }
         speaker.recorder = { [weak self] text, _ in self?.said.append(text) }
         player.recorder = { [weak self] in self?.sounds.append($0) }
@@ -50,8 +50,8 @@ final class LiveSession {
         try? FileManager.default.removeItem(at: home)
     }
 
-    static func run(_ settings: MintSettings = MintSettings(), _ test: @MainActor (LiveSession) async throws -> Void) async throws {
-        let live = try LiveSession(settings)
+    static func run(_ settings: MintSettings = MintSettings(), profile: UUID? = nil, _ test: @MainActor (LiveSession) async throws -> Void) async throws {
+        let live = try LiveSession(settings, profile: profile)
         defer { live.close() }
         try await live.wait("a prompt") { !live.said.isEmpty }
         try await test(live)

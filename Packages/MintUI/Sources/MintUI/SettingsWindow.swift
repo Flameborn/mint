@@ -24,6 +24,7 @@ public final class SettingsWindowController: NSWindowController {
         add("Words", PronunciationSettingsView(store: settings))
         add("Sounds", SoundSettingsView(store: settings))
         add("Triggers", TriggerSettingsView(store: settings))
+        add("Profiles", ProfileSettingsView(store: settings))
         add("Programs", ProgramSettingsView(store: settings))
         add("Editor", EditorSettingsView(store: settings))
         add("Look", LookSettingsView(store: settings))

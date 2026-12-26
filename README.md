@@ -16,6 +16,7 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 - **Sounds, triggers and watching.** A sound or words for events such as the bell or a long command that ended. Triggers do things when a line matches. Or ask once: tell me when it ends, when it prints this, when it is quiet.
 - **Full-screen programs.** Read, follow or silence one part of a split screen, go through tables by cell, and mark places that are read when they change.
 - **Passwords.** Where a program hides what you type, each key says star. Secure keyboard entry, off by default, keeps other apps from seeing your keys, at password prompts or always.
+- **Profiles.** Kinds of tabs with a name: a folder, a command, a shell, a voice, colours. A server can have a voice of its own, so you hear where you are. Cmd+Option+P lists them.
 - **Plugins.** Small Lua programs add commands, change how lines are read and react to output; with your permission they also run commands. Three come with Mint, all off until you turn them on in Settings, Plugins. [How to write one](Plugins/README.md).
 - **Review.** Read the screen and the whole scrollback by line, word, character, page or command without moving the cursor, with the numeric keypad or with a review layer for keyboards without one. Ask for the colours and style of a character, copy a part or the whole output of a command.
 - **A modern terminal.** The engine is libghostty-vt, the core of Ghostty: true colour, the Kitty keyboard protocol, wide characters, emoji, bracketed paste, notifications and links. Tabs are macOS window tabs.
@@ -120,6 +121,7 @@ Anywhere:
 | Cmd+Shift+Up, Cmd+Shift+Down | previous, next error or warning |
 | Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
 | Cmd+K | connect to a server from .ssh/config or Basil, or another (see [Servers](#servers)) |
+| Cmd+Option+P | open a profile |
 | Cmd+Option+C | code reading on or off |
 | Cmd+B | show the shell's folder in Basil |
 | Cmd+Shift+L | links |

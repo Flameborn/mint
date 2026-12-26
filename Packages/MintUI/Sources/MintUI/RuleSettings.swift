@@ -65,7 +65,7 @@ struct SoundSettingsView: View {
 }
 
 /// A list on top, what the chosen entry holds below, and buttons to add and remove.
-private struct RuleList<Rule: Identifiable & Equatable, Details: View>: View where Rule.ID == UUID {
+struct RuleList<Rule: Identifiable & Equatable, Details: View>: View where Rule.ID == UUID {
     let name: String
     @Binding var rules: [Rule]
     let make: () -> Rule

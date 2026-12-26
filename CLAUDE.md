@@ -82,6 +82,10 @@ The list in `TerminalSession` belongs to Mint until the first move; nothing is s
 
 A window has several `TerminalPane`s; `session` and `terminal` of `TerminalWindowController` are those of the active one, so commands need not know of panes. The layout is a value, `PaneTree` in MintCore, drawn by `PaneContainer`. Whatever answers later (a list, a menu, a server) goes through `inThisPane`, or it would act on the pane that is active by then.
 
+### Profiles
+
+A window has a `profile` (an ID). Its settings are `MintSettings.applying`, then the rules for programs (`effective(for:)`) in the session. The speaker is one for all, so the window that becomes key applies its voice. `ProfileCommands` keeps the registry in step.
+
 ### Handed over by other apps
 
 `AppDelegate.open` takes folders and scripts (`docs/other-apps.md`). A script runs through `TerminalSession.firstCommand`, typed at the first prompt mark, or after 3 s in shells without marks.

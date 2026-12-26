@@ -41,18 +41,25 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     public var openWindow: ((_ folder: String?, _ asTabOf: NSWindow?, _ command: String?) -> Void)?
     private let home: URL
     private let plugins: PluginCenter?
+    /// All panes of the window have it.
+    public let profile: UUID?
+    /// Opens a profile, as a tab of the window or in a window of its own; set by the app.
+    public var openProfile: ((UUID, _ asTabOf: NSWindow?) -> Void)?
+    /// The settings as they are in this window.
+    private var effective: MintSettings { settings.value.applying(settings.value.profile(profile)) }
     public var showSettings: (() -> Void)?
     public var onClose: ((TerminalWindowController) -> Void)?
 
-    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String, plugins: PluginCenter? = nil) throws {
+    public init(settings: SettingsStore, commands: MintCommands, speaker: Speaker, sounds: SoundPlayer, launch: ShellLaunch, version: String, plugins: PluginCenter? = nil, profile: UUID? = nil) throws {
         self.settings = settings
+        self.profile = profile
         self.plugins = plugins
         self.commands = commands
         home = launch.environment["HOME"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
         self.speaker = speaker
         self.sounds = sounds
         self.version = version
-        let pane = Self.pane(launch, settings.value, speaker, sounds, version)
+        let pane = Self.pane(launch, settings.value.applying(settings.value.profile(profile)), speaker, sounds, version)
         panes = [pane]
         active = pane
         tree = .pane(ObjectIdentifier(pane))
@@ -70,6 +77,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         }
         connect(pane)
         layOut()
+        showTitle()
         window.initialFirstResponder = terminal
         window.delegate = self
         window.center()
@@ -98,9 +106,12 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     public func applySettings() {
+        // The voice is that of the window in front.
+        if window?.isKeyWindow == true { speaker.apply(effective) }
+        if !session.hasEnded { showTitle() }
         for pane in panes {
-            pane.session.apply(settings.value)
-            pane.terminal.apply(settings.value)
+            pane.session.apply(effective)
+            pane.terminal.apply(effective)
         }
     }
 
@@ -325,7 +336,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         guard let launch = makeLaunch?(session.localFolder) else { return }
         // Room for a few words and lines in both.
         guard isRow ? terminal.columns >= 24 : terminal.rows >= 7 else { return speaker.say("Not enough room") }
-        let new = Self.pane(launch, settings.value, speaker, sounds, version), before = tree
+        let new = Self.pane(launch, effective, speaker, sounds, version), before = tree
         showsOnlyActive = false
         connect(new)
         panes.append(new)
@@ -429,7 +440,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
                 isFirst = false
                 return ObjectIdentifier(active)
             }
-            let launch = makeLaunch(folder.isEmpty ? nil : folder), pane = Self.pane(launch, settings.value, speaker, sounds, version)
+            let launch = makeLaunch(folder.isEmpty ? nil : folder), pane = Self.pane(launch, effective, speaker, sounds, version)
             connect(pane)
             panes.append(pane)
             starts.append((pane, launch))
@@ -459,8 +470,8 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     /// The title its shell or program set, else its place.
     var tabName: String {
-        let title = session.title.trimmingCharacters(in: .whitespaces)
-        if !title.isEmpty { return SpokenText(settings.value).line(title) }
+        let title = [settings.value.profile(profile)?.title ?? "", session.title.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: ", ")
+        if !title.isEmpty { return SpokenText(effective).line(title) }
         return "Tab \((tabs.firstIndex { $0 === window } ?? 0) + 1) of \(tabs.count)"
     }
 
@@ -469,6 +480,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     // MARK: Window
 
     public func windowDidBecomeKey(_ notification: Notification) {
+        speaker.apply(effective)
         terminal.focusChanged(window?.firstResponder === terminal)
         if let last = Self.lastKeyWindow, last !== window, tabs.contains(where: { $0 === last }) { sayTab() }
         Self.lastKeyWindow = window
@@ -497,8 +509,9 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     public var runningPrograms: [String] { ordered.compactMap { $0.session.hasEnded ? nil : $0.session.foregroundProgram } }
 
     private func showTitle() {
-        let title = session.title
-        window?.title = isQuick ? "Quick Terminal" + (title.isEmpty ? "" : ", \(title)") : title.isEmpty ? "Mint" : title
+        let name = isQuick ? "Quick Terminal" : settings.value.profile(profile)?.title ?? ""
+        let title = [name, session.title].filter { !$0.isEmpty }.joined(separator: ", ")
+        window?.title = title.isEmpty ? "Mint" : title
     }
 }
 

@@ -63,8 +63,7 @@ public final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu.title == PluginCenter.menu else { return setKeys(menu) }
-        // Its commands come and go.
+        guard BuiltinCommands.changingMenus.contains(menu.title) else { return setKeys(menu) }
         menu.removeAllItems()
         addCommands(of: menu.title, to: menu)
         if menu.items.isEmpty { menu.addItem(withTitle: "No Commands", action: nil, keyEquivalent: "") }
@@ -85,7 +84,7 @@ public final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     @objc private func runCommand(_ item: NSMenuItem) {
         guard let id = item.representedObject as? CommandID, let command = registry.command(id) else { return }
-        if let controller { controller.run(command) } else if BuiltinCommands.appCommands.contains(id) { runInApp?(id) } else if id == "window.close" { NSApp.keyWindow?.performClose(nil) } else {
+        if let controller { controller.run(command) } else if BuiltinCommands.isAppCommand(id) { runInApp?(id) } else if id == "window.close" { NSApp.keyWindow?.performClose(nil) } else {
             // Cmd+C, Cmd+V in the text fields of the settings.
             let selector = id == "edit.copy" ? #selector(NSText.copy(_:)) : id == "edit.paste" ? #selector(NSText.paste(_:)) : nil
             if let selector { NSApp.sendAction(selector, to: nil, from: item) }
@@ -97,7 +96,7 @@ public final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if id == "review.toggle" { item.state = controller?.isReviewing == true ? .on : .off }
         if id == "speech.quiet" { item.state = controller?.session.isQuiet == false ? .on : .off }
         if id == "app.checkForUpdates", let updateTitle { item.title = updateTitle() }
-        return controller != nil || BuiltinCommands.appCommands.contains(id) || ["window.close", "edit.copy", "edit.paste"].contains(id)
+        return controller != nil || BuiltinCommands.isAppCommand(id) || ["window.close", "edit.copy", "edit.paste"].contains(id)
     }
 }
 
