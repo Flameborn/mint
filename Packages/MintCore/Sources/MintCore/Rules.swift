@@ -57,6 +57,56 @@ public struct ProgramRule: Codable, Sendable, Equatable, Identifiable {
     public init() {}
 }
 
+/// What a program gets instead of a key.
+public struct KeyReplacement: Codable, Sendable, Equatable, Identifiable {
+    public var id = UUID()
+    public var isEnabled = true
+    /// The key that is pressed.
+    public var key: KeyChord?
+    /// Only while this program runs; empty for any.
+    public var program = ""
+    public var sendsText = false
+    /// Sent one after the other.
+    public var keys: [KeyChord] = []
+    /// With "\\e", "\\r", "\\n", "\\t", "\\x1b" and "\\\\" for what cannot be typed into a field.
+    public var text = ""
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? id
+        isEnabled = (try? c.decode(Bool.self, forKey: .isEnabled)) ?? isEnabled
+        key = try? c.decode(KeyChord.self, forKey: .key)
+        program = (try? c.decode(String.self, forKey: .program)) ?? program
+        sendsText = (try? c.decode(Bool.self, forKey: .sendsText)) ?? sendsText
+        keys = (try? c.decode([KeyChord].self, forKey: .keys)) ?? keys
+        text = (try? c.decode(String.self, forKey: .text)) ?? text
+    }
+
+    public var isComplete: Bool { key != nil && (sendsText ? !text.isEmpty : !keys.isEmpty) }
+
+    public static func bytes(_ text: String) -> Data {
+        var result = Data(), rest = Substring(text)
+        while let character = rest.popFirst() {
+            guard character == "\\", let next = rest.first else {
+                result.append(contentsOf: String(character).utf8)
+                continue
+            }
+            let single: [Character: UInt8] = ["e": 0x1b, "r": 0x0d, "n": 0x0a, "t": 0x09, "\\": 0x5c]
+            if let byte = single[next] {
+                result.append(byte)
+                rest.removeFirst()
+            } else if next == "x", rest.count >= 3, let byte = UInt8(rest.dropFirst().prefix(2), radix: 16), !rest.dropFirst().prefix(2).contains("+") {
+                result.append(byte)
+                rest.removeFirst(3)
+            } else {
+                result.append(0x5c)
+            }
+        }
+        return result
+    }
+}
+
 /// Something to do when a program prints a line that matches.
 public struct Trigger: Codable, Sendable, Equatable, Identifiable {
     public var id = UUID()
@@ -138,6 +188,12 @@ public enum ColorReading: String, Codable, Sendable, CaseIterable {
 
 extension MintSettings {
     public func feedback(_ event: FeedbackEvent) -> Feedback { feedback[event.rawValue] ?? event.standard }
+
+    /// One for this program goes before one for all.
+    public func keyReplacement(for key: KeyChord, in program: String) -> KeyReplacement? {
+        let all = keyReplacements.filter { $0.isEnabled && $0.isComplete && $0.key == key }
+        return all.first { !$0.program.isEmpty && $0.program.caseInsensitiveCompare(program) == .orderedSame } ?? all.first { $0.program.isEmpty }
+    }
 
     /// As they are while `program` runs.
     public func effective(for program: String) -> MintSettings {

@@ -15,7 +15,7 @@ Mint is a personal project in an early stage. It is not sandboxed, notarized or 
 - **Links, search, history.** Lists of the links and files on the screen and of the tab's commands, each filtered by typing; search in the scrollback.
 - **Sounds, triggers and watching.** A sound or words for events such as the bell or a long command that ended. Triggers do things when a line matches. Or ask once: tell me when it ends, when it prints this, when it is quiet.
 - **Full-screen programs.** Read, follow or silence one part of a split screen, go through tables by cell, and mark places that are read when they change.
-- **Passwords.** Where a program hides what you type, each key says star. Secure keyboard entry, off by default, keeps other apps from seeing your keys, at password prompts or always.
+- **Passwords.** Where a program hides what you type, each key says star, also on servers and in tmux. Secure keyboard entry, off by default, keeps other apps from seeing your keys, at password prompts or always.
 - **Profiles.** Kinds of tabs with a name: a folder, a command, a shell, a voice, colours. A server can have a voice of its own, so you hear where you are. Cmd+Option+P lists them.
 - **Plugins.** Small Lua programs add commands, change how lines are read and react to output; with your permission they also run commands. Three come with Mint, all off until you turn them on in Settings, Plugins. [How to write one](Plugins/README.md).
 - **Review.** Read the screen and the whole scrollback by line, word, character, page or command without moving the cursor, with the numeric keypad or with a review layer for keyboards without one. Ask for the colours and style of a character, copy a part or the whole output of a command.
@@ -60,6 +60,8 @@ scripts/release.sh minor --dry-run                     # see the script's head f
 ## Keys
 
 Every key can be changed in Settings, Keys. These are the defaults.
+
+Programs can also get something else than the key you press: choose "Keys sent to programs as something else" on the same page, record the key, and add the keys or the text to send. Option+Left can send Escape and then B, for example, everywhere or only in one program. Keys that Mint uses itself have to be taken from their command first.
 
 The numeric keypad always reviews; Shift stands for the bigger step.
 

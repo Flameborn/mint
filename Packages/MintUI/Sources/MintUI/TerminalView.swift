@@ -409,7 +409,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         // end up in the shell by accident.
         if isReviewing { return }
         if let chord, case .numpad = chord.key, isReviewKey?(KeyChord(chord.key)) == true { return }
-        if markedText.isEmpty, let chord, session.completionKey(chord) { return }
+        if markedText.isEmpty, let chord, session.completionKey(chord) || session.sendReplacement(for: chord) { return }
         NSCursor.setHiddenUntilMouseMoves(true)
 
         let flags = event.modifierFlags

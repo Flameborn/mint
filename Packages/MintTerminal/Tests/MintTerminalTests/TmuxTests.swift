@@ -20,7 +20,7 @@ private final class FakeTerminal: TerminalConnection {
     let written = Mutex("")
     func write(_ data: Data) { written.withLock { $0 += String(decoding: data, as: UTF8.self) } }
     func resize(columns: Int, rows: Int, width: Int, height: Int) {}
-    var isReadingPassword: Bool { false }
+    var inputMode: InputMode? { nil }
     var foregroundProcess: pid_t? { 5 }
     var foregroundProgram: String? { "tmux" }
     func hangUp() {}
@@ -81,10 +81,10 @@ struct TmuxTests {
         control.process("%output %4 early\n")
         let done = Mutex(false)
         pane.fill(historyLines: 100) { done.withLock { $0 = true } }
-        control.process("%begin 1 1 1\n2,2,1,0,,,1,1,0,1,0,0,0,0,0,4,20,5,-zsh\n%end 1 1 1\n%begin 1 2 1\nold 1\nold 2\n%end 1 2 1\n%begin 1 3 1\n\u{1b}[31mred\u{1b}[39m\n$ \n\n\n\n%end 1 3 1\n%begin 1 4 1\n\n%end 1 4 1\n")
+        control.process("%begin 1 1 1\n2,2,1,0,,,1,1,0,1,0,0,0,0,0,4,20,5,/dev/ttys999,-zsh\n%end 1 1 1\n%begin 1 2 1\nold 1\nold 2\n%end 1 2 1\n%begin 1 3 1\n\u{1b}[31mred\u{1b}[39m\n$ \n\n\n\n%end 1 3 1\n%begin 1 4 1\n\n%end 1 4 1\n")
         #expect(done.withLock { $0 } && engine.rows(0..<4).map(\.trimmedText) == ["old 1", "old 2", "red", "$"])
         #expect(engine.cursor == ScreenPosition(row: 3, column: 2) && engine.usesBracketedPaste && pane.shell == "zsh" && pane.foregroundProgram == nil)
-        control.process("%output %4 a\\134b\\033[1m\u{e9}\\033kname\\033\\134!\\033]0;title\\007\n%output %5 other\n%extended-output %4 12 : c : d\n%subscription-changed mint $0 @0 0 %4 : vim\n")
+        control.process("%output %4 a\\134b\\033[1m\u{e9}\\033kname\\033\\134!\\033]0;title\\007\n%output %5 other\n%extended-output %4 12 : c : d\n%subscription-changed mint $0 @0 0 %4 : /dev/ttys999 vim\n")
         #expect(engine.rows(3..<4)[0].trimmedText == "$ a\\b\u{e9}!c : d" && titles.withLock { $0.contains(.titleChanged("title")) } && pane.foregroundProgram == "vim")
         record.sent.withLock { $0 = "" }
         pane.write(Data("a;\u{e9}\r".utf8))
@@ -101,7 +101,7 @@ struct TmuxTests {
         let pane = TmuxPane(id: 1, control: control, engine: engine, columns: 20, rows: 3) { _ in }
         control.process(hello)
         pane.fill(historyLines: 100) {}
-        control.process("%begin 1 1 1\n1,0,2,1,4,1,0,0,0,0,0,0,0,0,0,2,20,3,vim\n%end 1 1 1\n%begin 1 2 1\nold\n%end 1 2 1\n%begin 1 3 1\nfile\n~\nline 1\n%end 1 3 1\n%begin 1 4 1\none\n$ vi\n\n%end 1 4 1\n")
+        control.process("%begin 1 1 1\n1,0,2,1,4,1,0,0,0,0,0,0,0,0,0,2,20,3,/dev/ttys999,vim\n%end 1 1 1\n%begin 1 2 1\nold\n%end 1 2 1\n%begin 1 3 1\nfile\n~\nline 1\n%end 1 3 1\n%begin 1 4 1\none\n$ vi\n\n%end 1 4 1\n")
         #expect(engine.isAlternateScreen && engine.snapshot().rows.map(\.trimmedText) == ["file", "~", "line 1"] && engine.snapshot().cursorRow == 2 && !engine.snapshot().cursorIsVisible)
         control.process("%output %1 \\033[?1049l\n")
         #expect(engine.rows(0..<3).map(\.trimmedText) == ["old", "one", "$ vi"] && engine.cursor == ScreenPosition(row: 2, column: 4))

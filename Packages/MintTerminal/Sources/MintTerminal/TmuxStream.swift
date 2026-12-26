@@ -74,7 +74,7 @@ public final class TmuxStream: TerminalConnection {
     /// What is typed must not get between the commands for tmux.
     public func write(_ data: Data) { if state.withLock({ $0.control == nil }) { terminal.write(data) } }
     public func resize(columns: Int, rows: Int, width: Int, height: Int) { terminal.resize(columns: columns, rows: rows, width: width, height: height) }
-    public var isReadingPassword: Bool { terminal.isReadingPassword }
+    public var inputMode: InputMode? { terminal.inputMode }
     public var foregroundProcess: pid_t? { terminal.foregroundProcess }
     public var foregroundProgram: String? { terminal.foregroundProgram }
     public func hangUp() { terminal.hangUp() }

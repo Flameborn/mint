@@ -7,8 +7,12 @@ public enum TmuxShell {
     /// As an argument for new-window, split-window or respawn-pane; nil when the scripts are not there.
     public static func argument(scripts: URL? = ShellLaunch.bundledScripts) -> String? {
         guard let command = command(scripts: scripts) else { return nil }
+        return quoted(command)
+    }
+
+    static func quoted(_ command: String) -> String {
         // Between double quotes tmux looks at these three.
-        return "\"" + command.reduce(into: "") { if "\\\"$".contains($1) { $0 += "\\" }; $0.append($1) } + "\""
+        "\"" + command.reduce(into: "") { if "\\\"$".contains($1) { $0 += "\\" }; $0.append($1) } + "\""
     }
 
     static func command(scripts: URL?) -> String? {

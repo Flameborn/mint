@@ -51,6 +51,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Mint's voice changes only between languages chosen in the settings, not among all. Every voice has its own rate, pitch and volume.
 - A guide at the first launch: who speaks, reviewing, the action key, where all commands are.
 - Plugins are written in Lua and see the terminal. With permission they use the network, run shell commands, and type and send commands without anyone pressing Return: "You enable it, so you know what the plugin does."
+- A list in the settings says what a program gets instead of a key, for all programs or one.
+- Password prompts on servers are recognised too.
 
 ## Decided by Claude (change if wrong)
 
@@ -134,7 +136,10 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - The terminal where tmux was started takes no keys but Escape, which detaches.
 - Any program can print the sequence that starts control mode. So only numbers from it are sent back, never names, and Escape leaves within 3 seconds even if nothing answers.
 - Windows and panes that Mint opens in tmux get its scripts as the command of that one pane (`TmuxShell`), never through tmux's options, and not when the user has a `default-command`. A session made within the last 10 seconds, with one plain shell, has that shell started again with them. ssh inside tmux is plain ssh. The setting for scripts on servers counts for tmux too.
-- In tmux on a server, names are not looked up: Mint has no connection of its own there, and this Mac's files are others. Password prompts in tmux are not recognised: no "star", and no secure keyboard entry.
+- In tmux on a server, names are not looked up: Mint has no connection of its own there, and this Mac's files are others.
+- Password prompts elsewhere: Mint asks the machine itself whether the echo of that terminal is off (`stty`), when the cursor stands behind a line that ends with a colon. On a server it asks over the connection `mint-ssh` keeps, in tmux through tmux (`if-shell`, since `run-shell` shows its output in the user's pane), in tmux on this Mac by looking at the terminal. Where nobody can be asked (plain ssh, ssh with a command, containers) the words decide: "password", "passphrase" and their like in some 20 languages. Not recognised: a question without a colon at its end there, and other words where nobody can be asked.
+- Keys sent as something else: Mint's own commands go first, and the settings page says when a key is taken by one. A replacement for the program in front goes before one for all. What is read is what the pressed key would read, unless one known key or Return is sent. Option in a sent key is always Alt. Text knows \e, \r, \n, \t and \x with two digits. The list is on the page Keys, under "Show".
+- A key for every app that is a letter released macOS's keyboard layout more than once, which could end Mint; corrected.
 - Checked with the real tmux 3.8a, also over an ssh connection that was killed. Not tried: older versions, tabs on screen, dragging edges with the mouse, VoiceOver.
 
 ## Open questions

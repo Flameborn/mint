@@ -99,13 +99,7 @@ public final class PseudoTerminal: @unchecked Sendable {
         _ = ioctl(descriptor, TIOCSWINSZ, &size)
     }
 
-    /// Whether what is typed is not shown: a password prompt. Line editors such as Fish's turn the
-    /// echo off too, but they also leave line mode, which password prompts do not.
-    public var isReadingPassword: Bool {
-        var state = termios()
-        guard tcgetattr(descriptor, &state) == 0 else { return false }
-        return state.c_lflag & tcflag_t(ECHO) == 0 && state.c_lflag & tcflag_t(ICANON) != 0
-    }
+    public var inputMode: InputMode? { InputMode(descriptor: descriptor) }
 
     /// The program in the foreground, when it is not the shell itself.
     /// The number of the process that leads the program in front; nil when that is the shell.

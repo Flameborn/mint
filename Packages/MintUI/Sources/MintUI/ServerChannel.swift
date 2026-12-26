@@ -1,5 +1,6 @@
 import Foundation
 import MintReader
+import MintTerminal
 
 /// Asks the server of a running ssh, over that same connection: no new login, no password. The
 /// socket was made by `mint-ssh`.
@@ -51,6 +52,12 @@ final class ServerChannel {
         home = String(lines[0])
         for (path, line) in zip(paths, lines.dropFirst()) { known.updateValue(line == "d" ? true : line == "f" ? false : nil, forKey: path) }
         return true
+    }
+
+    /// How a program in that terminal of the server takes what is typed.
+    func inputMode(of terminal: String) async -> InputMode? {
+        guard InputMode.isTerminal(terminal), let answer = await Self.run(arguments(["sh"]), input: Data((InputMode.script(terminal) + "\n").utf8), seconds: 5) else { return nil }
+        return InputMode(rawValue: String(decoding: answer.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     func size(of path: String) async -> Int? {

@@ -106,6 +106,10 @@ final class TerminalSession {
     private var channel: ServerChannel?
     /// The server's shell, when Mint's script told it.
     private var remoteShell: String?
+    /// The terminal it has there.
+    private var remoteTerminal: String?
+    /// A question whose answer may not be shown, and whether that is so.
+    private var question: (prompt: PasswordPrompt, isPassword: Bool)?
     private var isOnServer: Bool { pty?.foregroundProgram == "ssh" }
     /// A finished command whose status waits for the prompt, which may show it.
     private var ended: (status: Int?, prompt: String, promptIsDone: Bool)?
@@ -192,7 +196,7 @@ final class TerminalSession {
     /// Shows a pane of tmux. `isOld`: it was there before Mint, so what is in it is not read.
     func attach(_ id: Int, of control: TmuxControl, columns: Int, rows: Int, isOld: Bool, isRemote: Bool = false) {
         isRemoteTmux = isRemote
-        let pane = TmuxPane(id: id, control: control, engine: engine, columns: columns, rows: rows) { [weak self] in self?.received($0) }
+        let pane = TmuxPane(id: id, control: control, engine: engine, columns: columns, rows: rows, isRemote: isRemote) { [weak self] in self?.received($0) }
         pty = pane
         isFilling = true
         pane.fill(historyLines: allSettings.scrollbackLines) { [weak self, engine] in
@@ -343,7 +347,9 @@ final class TerminalSession {
                 }
                 let sign = "mint-remote-shell "
                 if command.hasPrefix(sign) {
-                    remoteShell = String(command.dropFirst(sign.count))
+                    let words = command.dropFirst(sign.count).split(separator: " ", maxSplits: 1).map(String.init)
+                    remoteShell = words.first ?? ""
+                    remoteTerminal = words.count == 2 && InputMode.isTerminal(words[1]) ? words[1] : nil
                     break
                 }
             }
@@ -363,6 +369,7 @@ final class TerminalSession {
                 endedServer = true
                 self.connection = nil
                 remoteShell = nil
+                remoteTerminal = nil
             } else if let running, allSettings.setsUpServers, running.command.hasPrefix("ssh "), let status, ![0, 130, 255].contains(status),
                       Date().timeIntervalSince(running.start) < 10, SSHHosts.isLogin(running.command) {
                 // Routers and the like know no shell. ssh's own problems end with 255.
@@ -403,6 +410,7 @@ final class TerminalSession {
             let index = spoken.lastIndex { $0.kind != .prompt }.map { $0 + 1 } ?? 0
             spoken.insert(Spoken(status, .message), at: index)
         }
+        watchForPassword()
         updateSecureEntry()
         if Date() < quietUntil { spoken.removeAll { $0.kind == .reply } }
         watchCompletions(&spoken)
@@ -1139,6 +1147,27 @@ final class TerminalSession {
         pty?.write(bytes)
     }
 
+    /// Sends what the user has set for a key instead of the key; false when nothing is set.
+    func sendReplacement(for chord: KeyChord) -> Bool {
+        guard let replacement = allSettings.keyReplacement(for: chord, in: program) else { return false }
+        if refusesForTmux() { return true }
+        let own = KeyKind(chord)
+        if replacement.sendsText {
+            let bytes = KeyReplacement.bytes(replacement.text)
+            prepareForInput(bytes.last == 0x0d ? .enter : own == .character ? .other : own)
+            pty?.write(bytes)
+        } else {
+            let last = replacement.keys.last.map(KeyKind.init) ?? .other
+            // What is read is what the user meant with the key, unless what was sent says it better.
+            let kind = replacement.keys.count == 1 && last != .other || last == .enter ? last : own == .character ? .other : own
+            tabPressed = kind == .tab
+            completionTimer?.invalidate()
+            prepareForInput(kind)
+            for key in replacement.keys { pty?.write(engine.encode(TerminalKey(chord: key), optionAsAlt: .both)) }
+        }
+        return true
+    }
+
     func paste(_ text: String) {
         if refusesForTmux() { return }
         prepareForInput(.other)
@@ -1152,11 +1181,44 @@ final class TerminalSession {
             review.reset()
             engine.scroll(.bottom)
         }
-        if kind == .enter { workingTexts = [] }
+        if kind == .enter {
+            workingTexts = []
+            question?.isPassword = false
+        }
         reader.keyPressed(kind)
     }
 
-    private var isReadingPassword: Bool { !hasEnded && pty?.isReadingPassword == true }
+    var isReadingPassword: Bool { !hasEnded && (pty?.isReadingPassword == true || question?.isPassword == true) }
+
+    /// Behind ssh, tmux on a server or a container this Mac's terminal does not know whether the echo is off. The
+    /// words of the question count until the other side has answered, and where it cannot be asked.
+    private func watchForPassword() {
+        guard isActive, let mode = pty.map(\.inputMode), mode == nil || mode == .keys, let prompt = PasswordPrompt(engine) else { return question = nil }
+        guard question?.prompt != prompt else { return }
+        question = (prompt, prompt.namesPassword)
+        askForPassword(prompt, again: true)
+    }
+
+    private func askForPassword(_ prompt: PasswordPrompt, again: Bool) {
+        let answered: @MainActor @Sendable (InputMode?) -> Void = { [weak self] mode in
+            guard let self, question?.prompt == prompt, let mode, mode != .keys else { return }
+            if mode == .lines, again {
+                // Some programs ask first and turn the echo off then.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    guard let self, question?.prompt == prompt else { return }
+                    askForPassword(prompt, again: false)
+                }
+                return
+            }
+            question?.isPassword = mode == .password
+            updateSecureEntry()
+        }
+        if let remoteTerminal, connection != nil, let channel = serverChannel {
+            Task { answered(await channel.inputMode(of: remoteTerminal)) }
+        } else if isRemoteTmux {
+            tmuxPane?.askInputMode { mode in DispatchQueue.main.async { MainActor.assumeIsolated { answered(mode) } } }
+        }
+    }
 
     private func updateSecureEntry() {
         let wanted = switch settings.secureKeyboardEntry {
@@ -1169,7 +1231,10 @@ final class TerminalSession {
 
     func focusChanged(_ focused: Bool) {
         isActive = focused
-        if focused { hasNews = false }
+        if focused {
+            hasNews = false
+            watchForPassword()
+        }
         if engine.wantsFocusReports { pty?.write(Data((focused ? "\u{1b}[I" : "\u{1b}[O").utf8)) }
     }
 

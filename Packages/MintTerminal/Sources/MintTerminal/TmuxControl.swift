@@ -56,12 +56,12 @@ public final class TmuxControl: Sendable {
     // MARK: Commands
 
     /// Commands that run together, with nothing in between. `reply` runs on the reading thread, in the
-    /// order of the output: with a block of lines from each, or nil when one failed.
-    public func send(_ commands: [String], reply: Reply? = nil) {
+    /// order of the output: with a block of lines from each, or nil when one failed. `blocks`: when it is not one from each.
+    public func send(_ commands: [String], blocks: Int? = nil, reply: Reply? = nil) {
         guard !commands.isEmpty else { return }
         waiting.withLock {
             guard !isAborted.load(ordering: .relaxed) else { return }
-            $0.append(Waiting(left: commands.count, reply: reply))
+            $0.append(Waiting(left: blocks ?? commands.count, reply: reply))
             // In the same order as what is waited for.
             output(Data((commands.joined(separator: " ; ") + "\n").utf8))
         }

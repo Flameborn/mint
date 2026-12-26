@@ -72,7 +72,15 @@ Prompts, input and output are told apart cell by cell (`ScreenContent`) from the
 
 ### Servers
 
-`mint-ssh` is what the shells' `ssh` function runs: for a login it passes `.zshenv`, `mint.bash` and `remote.sh` as base64 in the command for the server, otherwise it is plain ssh. `remote.sh` says which shell starts with a made-up command mark ("mint-remote-shell zsh"). In `TerminalSession`, `connection` is the ssh that runs, `running` then a command on the server; ssh in the foreground tells the two apart. `ServerChannel` asks the server over the control socket that `mint-ssh` made in `MINT_CONTROL`, named by the number of the ssh process; `actionsAtReview` therefore answers through a closure. `ServerTests` use an sshd of their own with an empty home folder.
+`mint-ssh` is what the shells' `ssh` function runs: for a login it passes `.zshenv`, `mint.bash` and `remote.sh` as base64 in the command for the server, otherwise it is plain ssh. `remote.sh` says which shell starts with a made-up command mark ("mint-remote-shell zsh /dev/pts/3"). In `TerminalSession`, `connection` is the ssh that runs, `running` then a command on the server; ssh in the foreground tells the two apart. `ServerChannel` asks the server over the control socket that `mint-ssh` made in `MINT_CONTROL`, named by the number of the ssh process; `actionsAtReview` therefore answers through a closure. `ServerTests` use an sshd of their own with an empty home folder.
+
+### Password prompts
+
+`TerminalConnection.inputMode` says how the terminal takes input (nil or `.keys`: not known here). Then `TerminalSession.watchForPassword` takes the line of the cursor (`PasswordPrompt`), goes by its words, and asks the other side: `ServerChannel.inputMode` or `TmuxPane.askInputMode`. `remote.sh` tells the server's terminal in its made-up mark.
+
+### Keys sent as something else
+
+`KeyReplacement` in MintCore; `TerminalView.keyDown` calls `TerminalSession.sendReplacement` after Mint's commands and the completion list.
 
 ### tmux
 

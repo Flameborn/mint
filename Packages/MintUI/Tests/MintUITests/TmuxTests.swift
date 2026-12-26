@@ -52,6 +52,12 @@ struct TmuxTests {
             first.session.type("echo $((6*7)) caf\u{e9}; echo 'a;b' '#{x}'")
             try await live.wait("the output") { live.said.contains("42 caf\u{e9}") && live.said.contains { $0.contains("a;b") } }
 
+            // A password prompt, in whatever words.
+            first.session.type("stty -echo; printf 'Number: '; read x; stty echo")
+            try await live.wait("a password prompt") { first.session.isReadingPassword }
+            first.session.type("a")
+            try await live.wait("no password prompt") { !first.session.isReadingPassword }
+
             // The size is what fits.
             try await live.wait("the size") { self.tmux(socket, "display-message", "-p", "-t", "work", "#{window_width}x#{window_height}") == { "\($0.columns)x\($0.rows)" }(first.roomForTmux(first.tmux!.window.layout)) }
             #expect(first.terminal.columns > 50 && first.terminal.preferredSize(columns: first.terminal.columns, rows: first.terminal.rows).width <= first.window!.contentView!.bounds.width)

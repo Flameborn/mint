@@ -29,7 +29,7 @@ public final class SettingsWindowController: NSWindowController {
         add("Editor", EditorSettingsView(store: settings))
         add("Look", LookSettingsView(store: settings))
         add("Terminal", TerminalSettingsView(store: settings))
-        add("Keys", KeySettings(model: KeysModel(registry: commands)).padding())
+        add("Keys", KeysPage(store: settings, commands: commands))
         if let plugins { add("Plugins", PluginSettingsView(manager: plugins, guide: pluginGuide)) }
         let window = SettingsNSWindow(contentViewController: tabs)
         window.title = "Settings"

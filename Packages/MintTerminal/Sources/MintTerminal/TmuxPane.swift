@@ -7,6 +7,8 @@ public final class TmuxPane: TerminalConnection {
     public let id: Int
     private let control: TmuxControl
     private let engine: TerminalEngine
+    /// On another machine, whose terminals cannot be asked from here.
+    private let isRemote: Bool
     private let onEvents: @Sendable ([TerminalEvent]) -> Void
 
     private struct State {
@@ -17,14 +19,16 @@ public final class TmuxPane: TerminalConnection {
         var rows = 24
         var cell = (width: 10, height: 20)
         var program: String?
+        var terminal = ""
     }
     private let state = Mutex(State())
 
     /// `onEvents` runs on the reading thread.
-    public init(id: Int, control: TmuxControl, engine: TerminalEngine, columns: Int, rows: Int, onEvents: @escaping @Sendable ([TerminalEvent]) -> Void) {
+    public init(id: Int, control: TmuxControl, engine: TerminalEngine, columns: Int, rows: Int, isRemote: Bool = false, onEvents: @escaping @Sendable ([TerminalEvent]) -> Void) {
         self.id = id
         self.control = control
         self.engine = engine
+        self.isRemote = isRemote
         self.onEvents = onEvents
         state.withLock { ($0.columns, $0.rows) = (columns, rows) }
         _ = engine.resize(columns: columns, rows: rows, cellWidth: 10, cellHeight: 20)
@@ -46,7 +50,20 @@ public final class TmuxPane: TerminalConnection {
     /// The size is tmux's to decide.
     public func resize(columns: Int, rows: Int, width: Int, height: Int) {}
     public func hangUp() { control.remove(id) }
-    public var isReadingPassword: Bool { false }
+    public var inputMode: InputMode? { isRemote ? nil : InputMode(terminal: state.withLock { $0.terminal }) }
+
+    /// The mode on the machine of tmux, which is asked. `done` runs on the reading thread.
+    public func askInputMode(_ done: @escaping @Sendable (InputMode?) -> Void) {
+        // tmux only gives back whether a command succeeded, so it is asked for each. It answers one
+        // question with two blocks: its own, and that of what it chose.
+        @Sendable func ask(_ mode: InputMode, _ next: @escaping @Sendable () -> Void) {
+            let test = "[ \"$(" + InputMode.script("#{pane_tty}") + ")\" = \(mode.rawValue) ]"
+            control.send(["if-shell -t %\(id) \(TmuxShell.quoted(test)) 'display-message -p yes' 'display-message -p no'"], blocks: 2) { blocks, _ in
+                if blocks?.last?.first == Data("yes".utf8) { done(mode) } else { next() }
+            }
+        }
+        ask(.password) { ask(.lines) { ask(.keys) { done(nil) } } }
+    }
     public var foregroundProcess: pid_t? { nil }
 
     private static let shells: Set<String> = ["sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "ash", "nu", "elvish", "xonsh", "pwsh"]
@@ -55,13 +72,19 @@ public final class TmuxPane: TerminalConnection {
     /// The shell, while it is in front.
     public var shell: String? { program.flatMap { Self.shells.contains($0) ? $0 : nil } }
 
-    public static let subscription = "refresh-client -B 'mint:%*:#{pane_current_command}'"
+    public static let subscription = "refresh-client -B 'mint:%*:#{pane_tty} #{pane_current_command}'"
 
     // MARK: From tmux, on the reading thread
 
-    func told(_ program: String) {
+    /// "/dev/ttys003 vim"
+    func told(_ text: String) {
+        let words = text.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
+        let program = words.count == 2 ? String(words[1]) : ""
         // A login shell has a dash before its name.
-        state.withLock { $0.program = program.isEmpty ? nil : program.hasPrefix("-") ? String(program.dropFirst()) : program }
+        state.withLock {
+            $0.terminal = String(words.first ?? "")
+            $0.program = program.isEmpty ? nil : program.hasPrefix("-") ? String(program.dropFirst()) : program
+        }
         onEvents([])
     }
 
@@ -85,7 +108,7 @@ public final class TmuxPane: TerminalConnection {
 
     private static let fields = ["history_size", "cursor_x", "cursor_y", "alternate_on", "alternate_saved_x", "alternate_saved_y", "cursor_flag", "keypad_cursor_flag",
                                  "keypad_flag", "bracket_paste_flag", "mouse_standard_flag", "mouse_button_flag", "mouse_any_flag", "mouse_sgr_flag",
-                                 "scroll_region_upper", "scroll_region_lower", "pane_width", "pane_height", "pane_current_command"]
+                                 "scroll_region_upper", "scroll_region_lower", "pane_width", "pane_height", "pane_tty", "pane_current_command"]
 
     /// Fetches what is in the pane already. `done` runs on the reading thread, right after it was put
     /// in; what comes later is output.
@@ -110,7 +133,7 @@ public final class TmuxPane: TerminalConnection {
         func number(_ name: String) -> Int { min(max(Int(text(name)) ?? 0, 0), 1_000_000) }
         func isOn(_ name: String) -> Bool { text(name) == "1" }
         if number("pane_width") > 0, number("pane_height") > 0 { resized(columns: min(number("pane_width"), 10_000), rows: min(number("pane_height"), 10_000)) }
-        told(TmuxControl.clean(text("pane_current_command")))
+        told(text("pane_tty") + " " + TmuxControl.clean(text("pane_current_command")))
 
         let isAlternate = isOn("alternate_on")
         let history = number("history_size") > 0 ? blocks[1] : [], lineEnd = Data("\r\n".utf8)

@@ -1,6 +1,7 @@
 import Foundation
 import MintCore
 import MintReader
+import MintTerminal
 @testable import MintUI
 import Testing
 
@@ -109,6 +110,45 @@ struct ServerTests {
         }
     }
 
+    /// The server is asked whether the echo is off; the words count only where it cannot be asked.
+    @Test(arguments: shells) func passwordsOnAServer(_ shell: String) async throws {
+        let server = try await TestServer.start(shell: shell)
+        defer { server.stop() }
+        try "#!/bin/sh\nstty $1; printf '%s: ' \"$2\"; [ -z \"$3\" ] || { sleep 0.2; stty $3; }; read x; stty echo; echo; echo got ${#x}\n".write(to: server.home.appendingPathComponent("ask"), atomically: true, encoding: .utf8)
+        try await LiveSession.run { live in
+            let session = live.session
+            session.type("ssh -F \(server.config) web")
+            try await live.wait("the server", seconds: 15) { session.isAtServerPrompt }
+            #expect(session.run("sh ~/ask -echo Number") == nil)
+            try await live.wait("a password prompt") { session.isReadingPassword }
+            session.send(TerminalKey(code: TerminalKey.code(macKeyCode: 0), text: "a", unshifted: "a"), kind: .character)
+            #expect(live.said.last == "star")
+            session.type("bc")
+            #expect(!session.isReadingPassword)
+            try await live.wait("the answer") { live.said.contains("got 3") }
+            try await live.wait("the prompt") { session.isAtServerPrompt }
+            // The echo goes off only after the question.
+            #expect(session.run("sh ~/ask echo Code -echo") == nil)
+            try await live.wait("a late password prompt") { session.isReadingPassword }
+            session.type("abcde")
+            try await live.wait("the late answer") { live.said.contains("got 5") }
+            try await live.wait("the prompt after it") { session.isAtServerPrompt }
+            #expect(session.run("sh ~/ask echo Password") == nil)
+            try await live.wait("the question") { live.said.contains { $0.hasPrefix("Password") } }
+            try await live.wait("no password prompt") { !session.isReadingPassword }
+            session.type("x")
+            try await live.wait("the prompt again") { session.isAtServerPrompt }
+            session.type("exit")
+            try await live.wait("the end of the connection") { session.lastCommand?.command.hasPrefix("ssh ") == true }
+            // A command over ssh, which leaves no way to ask.
+            session.type("ssh -F \(server.config) -t web 'sh ~/ask -echo Password'")
+            try await live.wait("a password prompt by its words") { session.isReadingPassword }
+            session.type("abcd")
+            try await live.wait("its answer") { live.said.contains("got 4") }
+            #expect(!session.isReadingPassword)
+        }
+    }
+
     /// tmux on a server, whose connection is lost: the tabs close, the shell here is back, and tmux goes on there.
     @Test(.enabled(if: tmuxPath != nil)) func tmuxWithALostConnection() async throws {
         TerminalWindowController.showsWindows = false
@@ -137,6 +177,15 @@ struct ServerTests {
             tabs[0].session.isActive = true
             tabs[0].session.type("echo $((6*7))")
             try await live.wait("the output") { live.said.contains("42") }
+            // tmux on the server knows about the echo, and nothing of the question shows in the pane.
+            tabs[0].session.type("stty -echo; printf 'Number: '; read x; stty echo")
+            try await live.wait("a password prompt in tmux") { tabs[0].session.isReadingPassword }
+            tabs[0].session.type("a")
+            tabs[0].session.type("printf 'Password: '; read x")
+            try await live.wait("the question") { live.said.contains { $0.hasPrefix("Password") } }
+            try await live.wait("no password prompt in tmux") { !tabs[0].session.isReadingPassword }
+            #expect(!tabs[0].session.engine.isAlternateScreen && !live.said.contains { $0 == "yes" || $0 == "no" })
+            tabs[0].session.type("b")
             // Files of this Mac are not those of the server.
             tabs[0].session.type("echo /etc/hosts https://example.com/x")
             try await live.wait("the names") { live.said.contains { $0.contains("example") && !$0.contains("echo") } }

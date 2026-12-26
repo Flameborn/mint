@@ -77,6 +77,28 @@ extension TerminalKey {
     }
 }
 
+extension TerminalKey {
+    /// As if the key was pressed, with Option as Alt.
+    @MainActor init(chord: KeyChord) {
+        var mods: Modifiers = []
+        if chord.modifiers.contains(.shift) { mods.insert(.shift) }
+        if chord.modifiers.contains(.control) { mods.insert(.control) }
+        if chord.modifiers.contains(.command) { mods.insert(.command) }
+        if chord.modifiers.contains(.option) { mods.insert(.option) }
+        let mac = GlobalKeys.keyCode(chord.key).map(UInt16.init), code = mac.map(Self.code(macKeyCode:)) ?? .unidentified
+        let plain: String? = switch chord.key {
+        case .character(let character): character
+        case .space: " "
+        case .numpad(let name): name.count == 1 ? name : nil
+        default: nil
+        }
+        guard let plain else { self.init(code: code, modifiers: mods); return }
+        let isShifted = chord.modifiers.contains(.shift)
+        let text = isShifted ? mac.flatMap(GlobalKeys.shiftedText) ?? plain.uppercased() : plain
+        self.init(code: code, modifiers: mods, consumed: isShifted ? .shift : [], text: chord.modifiers.contains(.control) ? "" : text, unshifted: plain.unicodeScalars.first)
+    }
+}
+
 extension KeyKind {
     init(_ chord: KeyChord?) {
         guard let chord else { self = .other; return }

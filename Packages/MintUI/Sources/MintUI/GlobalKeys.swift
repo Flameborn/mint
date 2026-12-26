@@ -81,8 +81,11 @@ public final class GlobalKeys {
     /// Latin letters when that has none (Greek, Russian).
     static func keyCode(_ key: KeyChord.Key) -> UInt32? {
         if case .character(let character) = key {
-            return [TISCopyCurrentKeyboardLayoutInputSource(), TISCopyCurrentASCIICapableKeyboardLayoutInputSource()].lazy
-                .compactMap { $0?.takeRetainedValue() }.compactMap { keyCode(typing: character, in: $0) }.first
+            // Each is taken once: a lazy list would run this again and release the layout too often.
+            let current = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()
+            if let code = current.flatMap({ keyCode(typing: character, in: $0) }) { return code }
+            let latin = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue()
+            return latin.flatMap { keyCode(typing: character, in: $0) }
         }
         if case .numpad(let name) = key { return KeyChord.numpad.first { $0.value == name }.map { UInt32($0.key) } }
         let code: Int? = switch key {
@@ -108,6 +111,17 @@ public final class GlobalKeys {
 
     private static let functionKeys = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
                                        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
+
+    /// What a key types with Shift in the layout in use.
+    static func shiftedText(_ code: UInt16) -> String? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(), let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData),
+              let bytes = CFDataGetBytePtr(Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue()) else { return nil }
+        return bytes.withMemoryRebound(to: UCKeyboardLayout.self, capacity: 1) { layout in
+            var dead: UInt32 = 0, count = 0, text = [UniChar](repeating: 0, count: 4)
+            let status = UCKeyTranslate(layout, code, UInt16(kUCKeyActionDown), UInt32(shiftKey >> 8), UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, text.count, &count, &text)
+            return status == noErr && count > 0 ? String(utf16CodeUnits: text, count: count) : nil
+        }
+    }
 
     static func keyCode(typing character: String, in source: TISInputSource) -> UInt32? {
         guard let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }

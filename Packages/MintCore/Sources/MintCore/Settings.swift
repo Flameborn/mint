@@ -169,6 +169,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     /// Which coloured lines are read in another pitch.
     public var colorPitch: ColorReading = .none
     public var programRules: [ProgramRule] = []
+    /// What programs get instead of some keys.
+    public var keyReplacements: [KeyReplacement] = []
     public var triggers: [Trigger] = []
     // Profiles
     public var profiles: [Profile] = []
@@ -233,6 +235,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.colorReading, \.colorReading, &s)
         read(.colorPitch, \.colorPitch, &s)
         read(.programRules, \.programRules, &s)
+        read(.keyReplacements, \.keyReplacements, &s)
         read(.triggers, \.triggers, &s)
         read(.checksForUpdates, \.checksForUpdates, &s)
         read(.skippedUpdate, \.skippedUpdate, &s)
