@@ -357,13 +357,17 @@ public final class ReviewCursor {
         let rows = engine.rows(top..<bottom + 1)
         guard let table = TextTable(rows) else { return "No table" }
         let column = table.column(at: here.column) + across, target = here.row + down
+        // A title is one cell.
+        if across != 0, here.row - top < table.titles { return across < 0 ? "Start" : "End" }
         if column < 0 { return "Start" }
         if column >= table.columns.count { return "End" }
         if target < top { return "Top" }
         if target > bottom { return "Bottom" }
         move(to: ScreenPosition(row: target, column: table.columns[column].lowerBound))
-        let text = SpokenText(settings).line(table.cell(rows[target - top], column)), cell = text.isEmpty ? "blank" : text
-        if across != 0, let header = table.header, target != top { return "\(header[column]), \(cell)" }
+        let isTitle = target - top < table.titles
+        let shown = isTitle ? rows[target - top].text().trimmingCharacters(in: .whitespaces) : table.cell(rows[target - top], column)
+        let text = SpokenText(settings).line(shown), cell = text.isEmpty ? "blank" : text
+        if across != 0, let header = table.header, target - top > table.titles { return "\(header[column]), \(cell)" }
         return cell
     }
 

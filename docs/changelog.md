@@ -33,7 +33,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Search in the scrollback (Cmd+F), and keys to the previous and next error or warning.
 - Sounds and words for events, triggers for lines that match, and settings for single programs, all in Settings.
 - "Tell me when" a command ends, prints a text or is quiet, in the Watch menu. Progress is told every ten percent, or by rising tones.
-- In full-screen programs, read, follow or silence one part of the screen. Tables can be read cell by cell, and up to nine places marked and read when they change.
+- In full-screen programs, read, follow or silence one part of the screen. Tables can be read cell by cell, also those with a title above them, such as the month in `cal`, and up to nine places marked and read when they change.
 - Folders open in Mint (`open -a Mint folder`), and files dropped or pasted become quoted names.
 - Symbols that a keyboard layout has on Option, such as @ on Option+V, are typed even where Option is Alt.
 - Cursor tracking (Cmd+Option+R, O in the review layer, or Settings, Reading): on, the review cursor goes to the cursor whenever that moves, as when you type or a program prints. Off, it stays where you put it.

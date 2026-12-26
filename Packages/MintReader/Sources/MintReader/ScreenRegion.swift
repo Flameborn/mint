@@ -95,15 +95,38 @@ extension ScreenSnapshot {
     }
 }
 
-/// A table that a program printed as text: columns are where every line has a gap.
+/// A table that a program printed as text: columns are where every line has a gap. Lines above it
+/// that do not keep to the columns, such as the month above the days of `cal`, are its titles.
 public struct TextTable: Equatable, Sendable {
     public var columns: [Range<Int>]
-    /// The titles, when the first line has some.
+    /// How many lines at the top are titles. Each is one cell, as wide as the table.
+    public var titles = 0
+    /// The names of the columns, when the first line below the titles has some.
     public var header: [String]?
 
     public init?(_ rows: [ScreenRow]) {
-        guard rows.count > 1, let width = rows.map(\.cells.count).max() else { return nil }
-        var columns: [Range<Int>] = [], start: Int?
+        guard rows.count > 1 else { return nil }
+        var columns = Self.runs(rows)
+        // The year, the months, and the command line in a shell that does not mark it. Fewer than
+        // three lines below would have common gaps by chance.
+        for count in 1...3 where rows.count - count >= 3 {
+            let below = Self.runs(Array(rows.dropFirst(count)))
+            if below.count > columns.count, rows.prefix(count).allSatisfy({ Self.isTitle($0, over: below) }) {
+                columns = below
+                titles = count
+            }
+        }
+        guard columns.count > 1 else { return nil }
+        self.columns = columns
+        let names = columns.map { rows[titles].text(from: $0.lowerBound, to: $0.upperBound).trimmingCharacters(in: .whitespaces) }
+        // Names are words; a first line with numbers is a line like the others.
+        if names.allSatisfy({ !$0.isEmpty && !$0.contains(where: \.isNumber) }) { header = names }
+    }
+
+    /// The cells across that have text in any of the rows, without the gaps that all rows share.
+    private static func runs(_ rows: [ScreenRow]) -> [Range<Int>] {
+        let width = rows.map(\.cells.count).max() ?? 0
+        var runs: [Range<Int>] = [], start: Int?
         for column in 0...width {
             let isText = column < width && rows.contains { row in
                 guard row.cells.indices.contains(column) else { return false }
@@ -112,15 +135,21 @@ public struct TextTable: Equatable, Sendable {
             }
             if isText, start == nil { start = column }
             if !isText, let from = start {
-                columns.append(from..<column)
+                runs.append(from..<column)
                 start = nil
             }
         }
-        guard columns.count > 1 else { return nil }
-        self.columns = columns
-        let titles = columns.map { rows[0].text(from: $0.lowerBound, to: $0.upperBound).trimmingCharacters(in: .whitespaces) }
-        // Titles are words; a first line with numbers is a line like the others.
-        if titles.allSatisfy({ !$0.isEmpty && !$0.contains(where: \.isNumber) }) { header = titles }
+        return runs
+    }
+
+    /// Whether a line does not name the columns: at least half of its words stand over more than one,
+    /// or at least half of the columns have no word. Names of columns may be wider than what is
+    /// below them, and one of several words stands over what would be several columns.
+    private static func isTitle(_ row: ScreenRow, over columns: [Range<Int>]) -> Bool {
+        let words = runs([row])
+        let wide = words.count { word in columns.count { $0.overlaps(word) } > 1 }
+        let unnamed = columns.count { column in !words.contains { $0.overlaps(column) } }
+        return !words.isEmpty && (wide * 2 >= words.count || unnamed * 2 >= columns.count)
     }
 
     public func cell(_ row: ScreenRow, _ column: Int) -> String {

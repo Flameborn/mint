@@ -85,4 +85,67 @@ struct RegionTests {
         _ = r.moveLine(2)
         #expect(r.moveCell(across: 1, down: 0) == "No table")
     }
+
+    private func review(_ lines: [String]) -> ReviewCursor {
+        let e = TerminalEngine(columns: 80, rows: 14, scrollbackLines: 10, version: "t")
+        e.process(lines.joined(separator: "\r\n") + "\r\n")
+        let r = ReviewCursor(engine: e)
+        _ = r.moveToTop()
+        return r
+    }
+
+    private static let december = [
+        "   December 2026      ", "Su Mo Tu We Th Fr Sa  ", "       1  2  3  4  5  ", " 6  7  8  9 10 11 12  ",
+        "13 14 15 16 17 18 19  ", "20 21 22 23 24 25 26  ", "27 28 29 30 31        ", "                      ",
+    ]
+
+    /// `cal`, also below a command line that the shell did not mark.
+    @Test(arguments: [[], ["~> cal"], ["me@mac mint % cal"]]) func daysOfAMonthAreCells(_ before: [String]) {
+        let r = review(before + Self.december)
+        if !before.isEmpty { #expect(r.moveCell(across: 0, down: 1) == "December 2026") }
+        #expect(r.moveCell(across: 1, down: 0) == "End")
+        #expect(r.moveCell(across: -1, down: 0) == "Start")
+        #expect(r.moveCell(across: 0, down: 1) == "Su")
+        #expect(r.moveCell(across: 1, down: 0) == "Mo")
+        #expect(r.moveCell(across: 0, down: 1) == "blank")
+        #expect(r.moveCell(across: 1, down: 0) == "Tu, 1")
+        #expect(r.moveCell(across: 0, down: 1) == "8")
+        #expect(r.moveCell(across: 1, down: 0) == "We, 9")
+        #expect(r.moveCell(across: 1, down: 0) == "Th, 10")
+        for expected in ["3", "Th", "December 2026"] { #expect(r.moveCell(across: 0, down: -1) == expected) }
+        #expect(r.moveCell(across: 0, down: 1) == "Th")
+    }
+
+    /// The title of every month, however it stands over the days.
+    @Test func everyMonthIsATitle() {
+        let names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        for name in names {
+            let title = "\(name) 2026"
+            let r = review([String(repeating: " ", count: (20 - title.count) / 2) + title] + Self.december.dropFirst())
+            _ = r.moveLine(3)
+            #expect(r.moveCell(across: 1, down: 0) == "Mo, 7", "\(name)")
+        }
+    }
+
+    @Test func monthsSideBySide() {
+        let r = review([
+            "                            2026",
+            "      January               February               March          ",
+            "Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  ",
+            "             1  2  3   1  2  3  4  5  6  7   1  2  3  4  5  6  7  ",
+            " 4  5  6  7  8  9 10   8  9 10 11 12 13 14   8  9 10 11 12 13 14  ",
+        ])
+        _ = r.moveLine(4)
+        #expect((0..<20).map { _ in r.moveCell(across: 1, down: 0) } == (["Mo, 5", "Tu, 6", "We, 7", "Th, 8", "Fr, 9", "Sa, 10"]
+            + ["Su, 8", "Mo, 9", "Tu, 10", "We, 11", "Th, 12", "Fr, 13", "Sa, 14"] + ["Su, 8", "Mo, 9", "Tu, 10", "We, 11", "Th, 12", "Fr, 13", "Sa, 14"]))
+        #expect(r.moveCell(across: 1, down: 0) == "End")
+    }
+
+    /// A name wider than the column below it does not make its line a title.
+    @Test func columnNamesOfTwoWordsStayTogether() {
+        let r = review(["Permissions Size User  Date Modified Name", ".rw-r--r--  1.2k erion 26 Dec 10:00  a", ".rw-r--r--   12k erion 25 Dec 11:00  b", ".rw-r--r--  120k erion 24 Dec 12:00  c"])
+        _ = r.moveLine(1)
+        for _ in 0..<2 { _ = r.moveCell(across: 1, down: 0) }
+        #expect(r.moveCell(across: 1, down: 0) == "Date Modified, 26 Dec 10:00")
+    }
 }
