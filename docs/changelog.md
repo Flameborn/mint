@@ -37,3 +37,4 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Folders open in Mint (`open -a Mint folder`), and files dropped or pasted become quoted names.
 - Symbols that a keyboard layout has on Option, such as @ on Option+V, are typed even where Option is Alt.
 - All keys can be changed in Settings, Keys.
+- Fixed: with Option as Alt, Option with a letter (such as Option+E, Option+B or Option+F) typed the plain letter instead of doing what the shell binds to it. ([#1](https://github.com/Flameborn/mint/pull/1), thanks to [@johanntan](https://github.com/johanntan))
