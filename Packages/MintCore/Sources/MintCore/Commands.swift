@@ -10,9 +10,10 @@ public struct CommandID: RawRepresentable, Hashable, Sendable, Codable, Expressi
 }
 
 /// Which keys are looked up: the ones that always work, or the ones that work only while the
-/// review layer is on (plain letters and arrows, which otherwise belong to the shell).
+/// review layer is on (plain letters and arrows, which otherwise belong to the shell), or the ones that
+/// work while another app is in front.
 public enum KeyLayer: String, Codable, Sendable, CaseIterable {
-    case always, review
+    case always, review, everywhere
 }
 
 /// One change to the default keys: `chord` runs `command` in `layer`, or nothing when `command`
@@ -37,14 +38,17 @@ public final class CommandRegistry<Context> {
         /// The menu that lists the command; nil for commands reached only by key.
         public let menu: String?
         public let keys: [KeyLayer: [KeyChord]]
+        /// Needs no window in front, so it can have keys in the layer `everywhere`.
+        public let worksEverywhere: Bool
         public let run: @MainActor (Context) -> Void
 
         public init(_ id: CommandID, _ title: String, menu: String? = nil, keys: [KeyChord] = [],
-                    review: [KeyChord] = [], run: @escaping @MainActor (Context) -> Void) {
+                    review: [KeyChord] = [], everywhere: [KeyChord]? = nil, run: @escaping @MainActor (Context) -> Void) {
             self.id = id
             self.title = title
             self.menu = menu
-            self.keys = [.always: keys, .review: review]
+            self.keys = [.always: keys, .review: review, .everywhere: everywhere ?? []]
+            worksEverywhere = everywhere != nil
             self.run = run
         }
     }

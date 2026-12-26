@@ -45,6 +45,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - When typing moves the choice in fzf and the like to another item, it is said after a pause, as with completions.
 - Going to another tab with a key says the title of its terminal, if it has one.
 - Spinners are not read; Mint says "Working". Progress bars are told by their position, without their symbols.
+- The quick terminal's key is Ctrl+Shift+T; Ctrl+Option is VoiceOver's.
 
 ## Decided by Claude (change if wrong)
 
@@ -100,6 +101,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - A position is a percentage, sizes ("1.2/5.5 MB") or, beside a bar, counts ("3/10"). A finished line keeps its words and loses only the bar; a page of a full-screen program is read whole. Checked with npm, Homebrew, pip and curl on 2026-12-26; cargo, tqdm and wget only by their usual lines.
 - The arrow before headings ("==>") is not read, except when all symbols are.
 - Updates work as in Basil (its updater, its checks, Release builds only by themselves), with one difference: an automatic check opens no window, because Return typed for the shell would install the update and end the shells. It is said once, and the item in the Mint menu then reads "Update to Mint 0.2.0...". Tested with made-up releases and small test apps; a real update can be tried only once Mint has two releases.
+- The quick terminal is one window with a shell that goes on while it is hidden. Its key again hides it and goes back to the app before; it does not hide by itself when another app comes to the front. It has no tabs, starts in the home folder, is not among the windows of last time, and its title begins with "Quick Terminal". The key works only while Mint runs, and can be changed or removed in Settings, Keys, "In every app". Not tried on screen yet: whether macOS lets Mint come to the front from every app.
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.

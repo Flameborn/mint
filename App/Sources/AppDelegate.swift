@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sounds = SoundPlayer()
     private let menu: MainMenu
     private let updates: UpdateCoordinator
+    private var quick: QuickTerminal?
+    private var globalKeys: GlobalKeys?
     private var windows: [TerminalWindowController] = []
     private var settingsWindow: SettingsWindowController?
     private let fixture: UITestFixture?
@@ -30,11 +32,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        commands.onKeysChange = { [settings, commands] in settings.value.keyBindings = commands.keyOverrides }
+        quick = QuickTerminal(speaker: speaker) { [weak self] in self?.openWindow(folder: nil, asTabOf: nil, isQuick: true) }
+        // UI tests must not take keys from the whole Mac.
+        if fixture == nil { globalKeys = GlobalKeys(commands: commands) { [weak self] in self?.runInApp($0) } }
+        commands.onKeysChange = { [weak self] in
+            guard let self else { return }
+            settings.value.keyBindings = commands.keyOverrides
+            updateGlobalKeys()
+        }
+        updateGlobalKeys()
         settings.onChange { [weak self] in self?.applySettings() }
         menu.showSettings = { [weak self] in self?.showSettings() }
-        menu.newWindow = { [weak self] in self?.openWindow(folder: nil, asTabOf: nil) }
-        menu.checkForUpdates = { [updates] in updates.checkNow() }
+        menu.runInApp = { [weak self] in self?.runInApp($0) }
         menu.updateTitle = { [updates] in updates.menuTitle }
         NSApp.mainMenu = menu.build()
         #if !DEBUG
@@ -52,6 +61,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if toOpen.isEmpty { openFirstWindows() } else { open(toOpen) }
         toOpen = []
         NSApp.activate()
+    }
+
+    private func updateGlobalKeys() {
+        for key in globalKeys?.update() ?? [] { speaker.say("\(key) cannot be used in every app", interrupting: false) }
+    }
+
+    /// `BuiltinCommands.appCommands`, which need no terminal in front.
+    private func runInApp(_ id: CommandID) {
+        switch id {
+        case "window.new", "window.newTab": openWindow(folder: nil, asTabOf: nil)
+        case "window.quick": quick?.toggle()
+        case "app.checkForUpdates": updates.checkNow()
+        default: break
+        }
     }
 
     private var isReady = false
@@ -105,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func saveWindows() {
         var seen: Set<ObjectIdentifier> = [], saved: [SavedWindow] = []
-        for controller in windows {
+        for controller in windows where !controller.isQuick {
             guard let window = controller.window, seen.insert(ObjectIdentifier(window)).inserted else { continue }
             let tabs = window.tabGroup?.windows ?? [window]
             tabs.forEach { seen.insert(ObjectIdentifier($0)) }
@@ -146,19 +169,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @discardableResult
-    private func openWindow(folder: String?, asTabOf parent: NSWindow?) -> TerminalWindowController? {
+    private func openWindow(folder: String?, asTabOf parent: NSWindow?, isQuick: Bool = false) -> TerminalWindowController? {
         let launch = launch(folder)
         do {
             let controller = try TerminalWindowController(settings: settings, commands: commands, speaker: speaker, sounds: sounds, launch: launch, version: version)
-            controller.checkForUpdates = { [updates] in updates.checkNow() }
+            controller.runInApp = { [weak self] in self?.runInApp($0) }
             controller.makeLaunch = { [unowned self] in self.launch($0) }
             controller.openWindow = { [weak self] folder, parent, command in
                 let new = self?.openWindow(folder: folder, asTabOf: parent)
                 if let command { new?.runAtStart(command: command) }
             }
-            controller.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+            controller.onClose = { [weak self] closed in
+                self?.windows.removeAll { $0 === closed }
+                if closed.isQuick { self?.quick?.closed() }
+            }
             windows.append(controller)
-            if let parent, let window = controller.window { parent.addTabbedWindow(window, ordered: .above) }
+            if isQuick {
+                controller.isQuick = true
+                if fixture == nil { controller.window?.setFrameAutosaveName("QuickTerminal") }
+                // It is shown by QuickTerminal.
+                return controller
+            }
+            // The quick terminal has no tabs; a new one is a window.
+            if let parent, (parent.windowController as? TerminalWindowController)?.isQuick != true, let window = controller.window { parent.addTabbedWindow(window, ordered: .above) }
             controller.showWindow(nil)
             return controller
         } catch {
@@ -195,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         saveWindows()
+        quick?.forget()
         for window in windows { window.close() }
         if let app = updates.relaunchApp { UpdateInstaller.relaunchAfterQuit(app) }
     }

@@ -13,8 +13,13 @@ final class KeysModel {
     /// Bumped on every change, so the views read the registry again.
     private(set) var version = 0
     var filter = ""
-    /// Keys that always work, or those of the review layer.
-    var layer = KeyLayer.always { didSet { recorded = nil } }
+    /// Keys that always work, those of the review layer, or those for every app.
+    var layer = KeyLayer.always {
+        didSet {
+            recorded = nil
+            if let selection, !commands.contains(where: { $0.id == selection }) { self.selection = nil }
+        }
+    }
     var selection: CommandID?
     /// A key just recorded for the selected command, waiting for Assign or Cancel.
     var recorded: KeyChord?
@@ -26,8 +31,9 @@ final class KeysModel {
     var commands: [MintCommands.Command] {
         _ = version
         let text = filter.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return registry.allCommands }
-        return registry.allCommands.filter {
+        let all = registry.allCommands.filter { layer != .everywhere || $0.worksEverywhere }
+        guard !text.isEmpty else { return all }
+        return all.filter {
             $0.title.localizedCaseInsensitiveContains(text) || keysText($0.id).localizedCaseInsensitiveContains(text)
         }
     }
@@ -68,6 +74,9 @@ final class KeysModel {
     }
 
     func record(_ chord: KeyChord) {
+        guard layer != .everywhere || GlobalKeys.isAllowed(chord) else {
+            return announce("\(chord) would be missing in every other app. Use it with Cmd, Ctrl or Option")
+        }
         recorded = chord
         announce(recordedDescription)
     }
@@ -117,6 +126,7 @@ struct KeySettings: View {
                 Picker("Keys", selection: $model.layer) {
                     Text("That always work").tag(KeyLayer.always)
                     Text("In the review layer").tag(KeyLayer.review)
+                    Text("In every app, while Mint runs").tag(KeyLayer.everywhere)
                 }
                 TextField("Filter commands", text: $model.filter)
                     .accessibilityLabel("Filter commands")

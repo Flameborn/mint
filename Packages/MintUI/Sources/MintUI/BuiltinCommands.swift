@@ -12,6 +12,8 @@ import MintReader
 public enum BuiltinCommands {
     /// The menu named after the app, which has other items too.
     public static let appMenu = "Mint"
+    /// What works without a terminal in front too; the app does it.
+    public static let appCommands: Set<CommandID> = ["window.new", "window.newTab", "window.quick", "app.checkForUpdates"]
     public static let menus = ["Shell", "Tabs", "Panes", "Edit", "Review", "Screen", "Speech", "Watch"]
 
     public static func register(in registry: MintCommands) {
@@ -22,11 +24,12 @@ public enum BuiltinCommands {
         func pad(_ key: String, _ modifiers: KeyChord.Modifiers = []) -> KeyChord { KeyChord(.numpad(key), modifiers) }
         func key(_ character: String, _ modifiers: KeyChord.Modifiers = []) -> KeyChord { KeyChord(.character(character), modifiers) }
 
-        add("app.checkForUpdates", "Check for Updates...", appMenu) { $0.checkForUpdates?() }
+        add("app.checkForUpdates", "Check for Updates...", appMenu) { $0.runInApp?("app.checkForUpdates") }
 
         // Shell
         add("window.new", "New Window", "Shell", [key("n", .command)]) { $0.openWindow?($0.session.localFolder, nil, nil) }
         add("window.newTab", "New Tab", "Shell", [key("t", .command)]) { $0.openWindow?($0.session.localFolder, $0.window, nil) }
+        registry.register(.init("window.quick", "Quick Terminal", menu: "Shell", everywhere: [key("t", [.control, .shift])]) { $0.runInApp?("window.quick") })
         add("servers.show", "Connect to Server...", "Shell", [key("k", .command)]) { $0.showServers() }
         add("commands.show", "All Commands...", "Shell", [key("p", [.command, .shift])]) { $0.showPalette() }
         add("history.show", "Commands of This Pane...", "Shell", [key("h", [.command, .shift])], review: [key("h")]) { $0.showHistory() }

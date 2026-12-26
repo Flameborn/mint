@@ -131,6 +131,7 @@ Anywhere:
 | Cmd+Option+V | switch between Mint's voice and VoiceOver |
 | Cmd+Option+Q | reading of new output on or off |
 | Cmd+N, Cmd+T | new window, new tab |
+| Ctrl+Shift+T, in every app | the quick terminal, and back to where you were (while Mint runs) |
 | Cmd+1 to Cmd+8, Cmd+9 | go to that tab, to the last one; the tab's title is said |
 | Cmd+W, Cmd+Shift+W | close the pane or tab, close the tab with all its panes |
 | Cmd+D, Cmd+Shift+D | new pane on the right, below (see [Panes](#panes)) |

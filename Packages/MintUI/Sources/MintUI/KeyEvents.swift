@@ -48,7 +48,7 @@ extension KeyChord {
         self.init(key, mods)
     }
 
-    private static let numpad: [UInt16: String] = [
+    static let numpad: [UInt16: String] = [
         0x52: "0", 0x53: "1", 0x54: "2", 0x55: "3", 0x56: "4", 0x57: "5", 0x58: "6", 0x59: "7", 0x5B: "8", 0x5C: "9",
         0x41: ".", 0x43: "*", 0x45: "+", 0x47: "clear", 0x4B: "/", 0x4C: "enter", 0x4E: "-", 0x51: "=",
     ]

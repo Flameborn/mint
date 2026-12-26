@@ -288,6 +288,9 @@ struct SessionTests {
             try await first.wait("the title") { first.said.contains("titled") }
             #expect(first.window.tabName.hasPrefix("Notes"))
             first.window.goToTab(1)
+            first.window.isQuick = true
+            #expect(first.window.window?.title.hasPrefix("Quick Terminal, Notes") == true)
+            first.window.isQuick = false
             #expect(first.said.last?.hasPrefix("Notes") == true)
             first.window.goToTab(4)
             #expect(first.said.last == "No tab 4")

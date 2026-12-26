@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import MintCore
 @testable import MintUI
 import Testing
@@ -32,6 +33,42 @@ struct CommandTests {
         #expect(registry.command(for: KeyChord(.numpad("5"), .shift), reviewing: false)?.id == "edit.select")
         // Return without the layer is the shell's.
         #expect(registry.command(for: KeyChord(.enter), reviewing: false) == nil)
+    }
+
+    /// A key is found by what it types, wherever the layout has it.
+    @Test func globalKeysFollowTheLayout() throws {
+        func code(_ character: String, _ layout: String) throws -> UInt32? {
+            let filter = [kTISPropertyInputSourceID as String: "com.apple.keylayout.\(layout)"] as CFDictionary
+            let sources = try #require(TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])
+            return GlobalKeys.keyCode(typing: character, in: try #require(sources.first))
+        }
+        #expect(try code("t", "US") == UInt32(kVK_ANSI_T))
+        #expect(try code("z", "German") == UInt32(kVK_ANSI_Y))
+        #expect(try code("5", "US") == UInt32(kVK_ANSI_5))
+        #expect(try code("t", "Russian") == nil)
+        #expect(GlobalKeys.keyCode(.character("t")) != nil && GlobalKeys.keyCode(.numpad("5")) == UInt32(kVK_ANSI_Keypad5))
+        #expect(!GlobalKeys.isAllowed(KeyChord(.character("t"), .shift)) && GlobalKeys.isAllowed(KeyChord(.function(5))))
+        #expect(GlobalKeys.modifiers([.control, .shift]) == UInt32(controlKey | shiftKey))
+    }
+
+    @Test func theQuickTerminalHasAGlobalKeyThatCanBeChanged() {
+        let registry = MintCommands()
+        BuiltinCommands.register(in: registry)
+        #expect(registry.chords(for: "window.quick", layer: .everywhere) == [KeyChord(.character("t"), [.control, .shift])])
+        let model = KeysModel(registry: registry)
+        model.selection = "edit.copy"
+        model.layer = .everywhere
+        #expect(model.commands.map(\.id) == ["window.quick"] && model.selection == nil)
+        model.selection = "window.quick"
+        model.record(KeyChord(.character("t")))
+        #expect(model.recorded == nil)
+        // One that nothing on the Mac uses, for a moment.
+        let rare = KeyChord(.function(19), [.control, .option, .shift, .command])
+        model.remove(KeyChord(.character("t"), [.control, .shift]))
+        model.record(rare)
+        model.assignRecorded()
+        let keys = GlobalKeys(commands: registry) { _ in }
+        #expect(keys.update().isEmpty)
     }
 
     @Test func numpadIsToldApartFromTheDigits() throws {

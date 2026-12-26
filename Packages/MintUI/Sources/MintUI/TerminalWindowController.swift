@@ -27,7 +27,16 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     private let commands: MintCommands
     private let settings: SettingsStore
     private var lastCommand: (id: CommandID, time: TimeInterval)?
-    public var checkForUpdates: (() -> Void)?
+    /// Commands that are not about this window (`BuiltinCommands.appCommands`); set by the app.
+    public var runInApp: ((CommandID) -> Void)?
+    /// The window of `QuickTerminal`: on the screen in use, without tabs, with a title that says so.
+    public var isQuick = false {
+        didSet {
+            window?.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+            window?.tabbingMode = .disallowed
+            showTitle()
+        }
+    }
     /// Opens another window; set by the app.
     public var openWindow: ((_ folder: String?, _ asTabOf: NSWindow?, _ command: String?) -> Void)?
     private let home: URL
@@ -232,7 +241,8 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     func showPalette() {
         let all = commands.allCommands.filter { $0.id != "commands.show" }
         ListPanel.show("Commands", all.map { command in
-            let keys = commands.chords(for: command.id, layer: .always).map(\.description).joined(separator: " or ")
+            let keys = (commands.chords(for: command.id, layer: .always).map(\.description)
+                + commands.chords(for: command.id, layer: .everywhere).map { "\($0) in every app" }).joined(separator: " or ")
             return keys.isEmpty ? command.title : "\(command.title), \(keys)"
         }, over: window, filterFirst: true, actions: [.init(title: "Run", run: inThisPane { $0.run(all[$1]) })])
     }
@@ -479,7 +489,10 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
 
     public var runningPrograms: [String] { ordered.compactMap { $0.session.hasEnded ? nil : $0.session.foregroundProgram } }
 
-    private func showTitle() { window?.title = session.title.isEmpty ? "Mint" : session.title }
+    private func showTitle() {
+        let title = session.title
+        window?.title = isQuick ? "Quick Terminal" + (title.isEmpty ? "" : ", \(title)") : title.isEmpty ? "Mint" : title
+    }
 }
 
 extension TerminalWindowController: TerminalSessionDelegate {

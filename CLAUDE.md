@@ -95,6 +95,10 @@ Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, mes
 - Commands are run from `performKeyEquivalent` before the menu sees the key, because VoiceOver reads a menu item's title when its key is pressed.
 - In settings use `ControlLabel` with an `accessibilityLabel` on the control, so VoiceOver stops once. Use steppers, not sliders (sliders fail the audit).
 
+### Keys in every app
+
+`GlobalKeys` registers the layer `everywhere` with macOS (Carbon hot keys, no permission needed); only commands with `worksEverywhere` can have such keys, and they run through `AppDelegate.runInApp`, since no terminal may be in front. The key codes come from the keyboard layout in use. `QuickTerminal` shows and hides its window and gives the keys back to the app before.
+
 ### Updates
 
 `UpdateCoordinator` in MintUI. An automatic check (Release builds only) never opens a window, because a key typed for the shell would answer it: it speaks and renames the menu item. Modal windows opened from a task go through `outsideTheQueue`, or they would hold up the main queue and with it every terminal.
