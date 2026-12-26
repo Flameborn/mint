@@ -31,6 +31,9 @@ targets:
       # What AppleScript can do with Mint.
       - path: App/Resources/Mint.sdef
         buildPhase: resources
+      # Ghostty's licence asks to come along; a copy, because its own has the name of Mint's.
+      - path: Vendor/ghostty/Ghostty-LICENSE.txt
+        buildPhase: resources
       # LuaJIT's licence asks to come along.
       - path: Vendor/luajit/LuaJIT/COPYRIGHT
         buildPhase: resources
