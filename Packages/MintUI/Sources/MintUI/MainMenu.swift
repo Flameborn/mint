@@ -46,6 +46,10 @@ public final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         NSApp.windowsMenu = window
+        let help = submenu(BuiltinCommands.helpMenu)
+        help.delegate = self
+        addCommands(of: BuiltinCommands.helpMenu, to: help)
+        NSApp.helpMenu = help
         return bar
     }
 

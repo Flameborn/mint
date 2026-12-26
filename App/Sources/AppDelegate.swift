@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let menu: MainMenu
     private let updates: UpdateCoordinator
     private var quick: QuickTerminal?
+    private var guide: GuideWindowController?
     private var globalKeys: GlobalKeys?
     private var windows: [TerminalWindowController] = []
     private var settingsWindow: SettingsWindowController?
@@ -58,9 +59,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         isReady = true
-        if toOpen.isEmpty { openFirstWindows() } else { open(toOpen) }
+        let isHandedOver = !toOpen.isEmpty
+        if isHandedOver { open(toOpen) } else { openFirstWindows() }
         toOpen = []
         NSApp.activate()
+        // Not over a script or folder that another app handed over: then the next launch shows it.
+        if fixture == nil, !isHandedOver, !defaults.bool(forKey: Self.guideKey) { showGuide() }
+    }
+
+    private static let guideKey = "guideShown"
+
+    private func showGuide() {
+        defaults.set(true, forKey: Self.guideKey)
+        let controller = guide ?? GuideWindowController(settings: settings, commands: commands, speaker: speaker)
+        guide = controller
+        controller.start()
     }
 
     private func updateGlobalKeys() {
@@ -73,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "window.new", "window.newTab": openWindow(folder: nil, asTabOf: nil)
         case "window.quick": quick?.toggle()
         case "app.checkForUpdates": updates.checkNow()
+        case "app.guide": showGuide()
         default: break
         }
     }

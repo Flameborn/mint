@@ -12,8 +12,10 @@ import MintReader
 public enum BuiltinCommands {
     /// The menu named after the app, which has other items too.
     public static let appMenu = "Mint"
+    /// Stands last.
+    public static let helpMenu = "Help"
     /// What works without a terminal in front too; the app does it.
-    public static let appCommands: Set<CommandID> = ["window.new", "window.newTab", "window.quick", "app.checkForUpdates"]
+    public static let appCommands: Set<CommandID> = ["window.new", "window.newTab", "window.quick", "app.checkForUpdates", "app.guide"]
     public static let menus = ["Shell", "Tabs", "Panes", "Edit", "Review", "Screen", "Speech", "Watch"]
 
     public static func register(in registry: MintCommands) {
@@ -25,6 +27,8 @@ public enum BuiltinCommands {
         func key(_ character: String, _ modifiers: KeyChord.Modifiers = []) -> KeyChord { KeyChord(.character(character), modifiers) }
 
         add("app.checkForUpdates", "Check for Updates...", appMenu) { $0.runInApp?("app.checkForUpdates") }
+
+        add("app.guide", "Getting Started", helpMenu) { $0.runInApp?("app.guide") }
 
         // Shell
         add("window.new", "New Window", "Shell", [key("n", .command)]) { $0.openWindow?($0.session.localFolder, nil, nil) }

@@ -18,7 +18,7 @@ struct CommandTests {
                 }
             }
         }
-        for command in registry.allCommands { #expect(command.menu.map((BuiltinCommands.menus + [BuiltinCommands.appMenu]).contains) == true) }
+        for command in registry.allCommands { #expect(command.menu.map((BuiltinCommands.menus + [BuiltinCommands.appMenu, BuiltinCommands.helpMenu]).contains) == true) }
     }
 
     @Test func theActionKeyIsReturnAndKeypadEnter() {
