@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Mint Terminology">
+    <suite name="Mint" code="Mint" description="Terminals, and commands in them.">
+        <class name="application" code="capp" description="Mint.">
+            <cocoa class="NSApplication"/>
+            <property name="name" code="pnam" type="text" access="r" description="The name of the app."/>
+            <property name="frontmost" code="pisf" type="boolean" access="r" description="Whether Mint is the app in front.">
+                <cocoa key="isActive"/>
+            </property>
+            <property name="version" code="vers" type="text" access="r" description="The version of Mint."/>
+            <property name="current terminal" code="MtCu" type="terminal" access="r" description="The terminal in front, or the one used last.">
+                <cocoa key="mintCurrentTerminal"/>
+            </property>
+            <element type="terminal" access="r">
+                <cocoa key="mintTerminals"/>
+            </element>
+        </class>
+        <class name="terminal" code="MtTe" plural="terminals" description="A shell in a window, tab or pane, in the order they were opened.">
+            <cocoa class="MintScriptTerminal"/>
+            <property name="id" code="ID  " type="integer" access="r" description="The number of the terminal, until it is closed.">
+                <cocoa key="uniqueID"/>
+            </property>
+            <property name="name" code="pnam" type="text" access="r" description="The title."/>
+            <property name="folder" code="MtFo" type="text" access="r" description="The folder the shell is in, empty on a server."/>
+            <property name="program" code="MtPr" type="text" access="r" description="The program in front, or the shell."/>
+            <property name="busy" code="MtBu" type="boolean" access="r" description="Whether a command runs.">
+                <cocoa key="isBusy"/>
+            </property>
+            <property name="screen text" code="MtSc" type="text" access="r" description="The lines the window shows.">
+                <cocoa key="screenText"/>
+            </property>
+            <property name="last command" code="MtLc" type="text" access="r" description="The command that ended last.">
+                <cocoa key="lastCommand"/>
+            </property>
+            <property name="last output" code="MtLo" type="text" access="r" description="What the last command printed.">
+                <cocoa key="lastOutput"/>
+            </property>
+            <property name="last exit status" code="MtLs" access="r" description="The exit status of the command that ended last.">
+                <cocoa key="lastStatus"/>
+                <type type="integer"/>
+                <type type="missing value"/>
+            </property>
+        </class>
+        <command name="count" code="corecnte" description="How many there are.">
+            <cocoa class="NSCountCommand"/>
+            <direct-parameter type="specifier" requires-access="r" description="What to count, such as terminals."/>
+            <parameter name="each" code="kocl" type="type" optional="yes" description="The class to count." hidden="yes">
+                <cocoa key="ObjectClass"/>
+            </parameter>
+            <result type="integer" description="The number."/>
+        </command>
+        <command name="exists" code="coredoex" description="Whether something exists.">
+            <cocoa class="NSExistsCommand"/>
+            <direct-parameter type="any" requires-access="r" description="What to look for, such as terminal id 3."/>
+            <result type="boolean" description="Whether it exists."/>
+        </command>
+        <command name="do script" code="MintDoSc" description="Run a command, in a new window unless a terminal is given.">
+            <cocoa class="MintDoScriptCommand"/>
+            <direct-parameter type="text" description="The command, one line."/>
+            <parameter name="in" code="MtIn" type="terminal" optional="yes" description="An open terminal, at an empty prompt.">
+                <cocoa key="Terminal"/>
+            </parameter>
+            <parameter name="waiting" code="MtWa" type="boolean" optional="yes" description="Wait until the command ends and give back what it printed.">
+                <cocoa key="Waiting"/>
+            </parameter>
+            <result description="What the command printed when waiting, otherwise the terminal.">
+                <type type="text"/>
+                <type type="terminal"/>
+            </result>
+        </command>
+        <command name="create window" code="MintCrWi" description="Open a window.">
+            <cocoa class="MintCreateWindowCommand"/>
+            <parameter name="at" code="MtAt" type="text" optional="yes" description="The path of the folder it starts in.">
+                <cocoa key="Folder"/>
+            </parameter>
+            <parameter name="profile" code="MtPf" type="text" optional="yes" description="The name of a profile.">
+                <cocoa key="Profile"/>
+            </parameter>
+            <result type="terminal" description="The new terminal."/>
+        </command>
+        <command name="create tab" code="MintCrTa" description="Open a tab beside the current terminal.">
+            <cocoa class="MintCreateTabCommand"/>
+            <parameter name="at" code="MtAt" type="text" optional="yes" description="The path of the folder it starts in.">
+                <cocoa key="Folder"/>
+            </parameter>
+            <parameter name="profile" code="MtPf" type="text" optional="yes" description="The name of a profile.">
+                <cocoa key="Profile"/>
+            </parameter>
+            <result type="terminal" description="The new terminal."/>
+        </command>
+        <command name="type text" code="MintTyTe" description="Type text without Return, as if on the keyboard. Refused at password prompts.">
+            <cocoa class="MintTypeTextCommand"/>
+            <direct-parameter type="text" description="The text, one line."/>
+            <parameter name="in" code="MtIn" type="terminal" optional="yes" description="The current terminal if none is given.">
+                <cocoa key="Terminal"/>
+            </parameter>
+            <parameter name="submitting" code="MtSu" type="boolean" optional="yes" description="Press Return after it, to answer the program that runs.">
+                <cocoa key="Submitting"/>
+            </parameter>
+        </command>
+        <command name="perform" code="MintPerf" description="Do one of Mint's own commands in the current terminal.">
+            <cocoa class="MintPerformCommand"/>
+            <direct-parameter type="text" description="Its title, as in Settings, Keys, or its ID."/>
+        </command>
+    </suite>
+</dictionary>

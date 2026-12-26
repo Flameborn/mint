@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let support = fixture?.home ?? URL.applicationSupportDirectory.appendingPathComponent("Mint", isDirectory: true)
         plugins = PluginCenter(manager: PluginManager(support: support, bundled: Self.bundledPlugins, settings: settings), commands: commands, speaker: speaker, sounds: sounds)
         super.init()
+        Automation.shared = Automation(center: plugins, commands: commands, settings: settings, openTerminal: { [weak self] in self?.openForAutomation($0) }, runInApp: { [weak self] in self?.runInApp($0) })
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -100,8 +101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func openProfile(_ id: UUID, asTabOf parent: NSWindow?) {
-        guard let profile = settings.value.profile(id) else { return }
+    private func openForAutomation(_ new: Automation.NewTerminal) -> TerminalWindowController? {
+        let parent = new.isTab ? (NSApp.orderedWindows.first { $0.windowController is TerminalWindowController }) : nil
+        if new.folder == nil, new.command == nil, !new.staysEmpty, let profile = new.profile { return openProfile(profile, asTabOf: parent) }
+        let window = openWindow(folder: new.folder, asTabOf: parent, profile: new.profile)
+        if let command = new.command { window?.runAtStart(command: command) }
+        return window
+    }
+
+    @discardableResult
+    private func openProfile(_ id: UUID, asTabOf parent: NSWindow?) -> TerminalWindowController? {
+        guard let profile = settings.value.profile(id) else { return nil }
         let start = profile.start(home: fixture?.home.path ?? NSHomeDirectory()) {
             var isFolder: ObjCBool = false
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue
@@ -109,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let window = openWindow(folder: start.folder, asTabOf: parent, profile: id)
         if let command = start.command { window?.runAtStart(command: command) }
         if let problem = start.problem { speaker.say(problem, interrupting: false) }
+        return window
     }
 
     private var isReady = false

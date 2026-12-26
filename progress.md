@@ -53,6 +53,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Plugins are written in Lua and see the terminal. With permission they use the network, run shell commands, and type and send commands without anyone pressing Return: "You enable it, so you know what the plugin does."
 - A list in the settings says what a program gets instead of a key, for all programs or one.
 - Password prompts on servers are recognised too.
+- Mint can be controlled with Shortcuts and AppleScript.
 
 ## Decided by Claude (change if wrong)
 
@@ -141,6 +142,9 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Keys sent as something else: Mint's own commands go first, and the settings page says when a key is taken by one. A replacement for the program in front goes before one for all. What is read is what the pressed key would read, unless one known key or Return is sent. Option in a sent key is always Alt. Text knows \e, \r, \n, \t and \x with two digits. The list is on the page Keys, under "Show".
 - A key for every app that is a letter released macOS's keyboard layout more than once, which could end Mint; corrected.
 - Checked with the real tmux 3.8a, also over an ssh connection that was killed. Not tried: older versions, tabs on screen, dragging edges with the mouse, VoiceOver.
+- Shortcuts and AppleScript are always on, without a setting: macOS asks before an app may control Mint, and shortcuts are made by the user. They send text the way plugins do (`pluginRun` and its like), so it is refused at password prompts, at a command line in use and with control characters. For plugins such a command has the runner "automation".
+- `do script` opens a new window unless a terminal is given, as in Terminal; the Shortcuts action uses the terminal used last unless told otherwise. A shortcut stops when its command fails, unless that is turned off.
+- AppleScript was checked with an invisible app that has Mint's dictionary and sends scripts to itself; the Shortcuts actions only as far as that macOS's tools find them in the built app. Not tried: the actions inside Shortcuts, Siri, how long macOS lets a shortcut wait.
 
 ## Open questions
 

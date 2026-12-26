@@ -39,6 +39,7 @@ public final class PluginCenter: PluginHost {
     }
 
     public var frontTerminal: Int? { frontSession?.id }
+    var openSessions: [TerminalSession] { sessions.values.compactMap(\.value).filter { !$0.hasEnded }.sorted { $0.id < $1.id } }
     public func terminal(_ id: Int) -> (any PluginTerminal)? { sessions[id]?.value.flatMap { $0.hasEnded ? nil : $0 } }
     public func say(_ text: String, interrupting: Bool) { speaker.say(text, interrupting: interrupting) }
     public func play(sound: String) { sounds.play(sound) }

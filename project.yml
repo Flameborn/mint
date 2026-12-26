@@ -28,6 +28,9 @@ targets:
         buildPhase: resources
       - path: LICENSE
         buildPhase: resources
+      # What AppleScript can do with Mint.
+      - path: App/Resources/Mint.sdef
+        buildPhase: resources
       # LuaJIT's licence asks to come along.
       - path: Vendor/luajit/LuaJIT/COPYRIGHT
         buildPhase: resources
@@ -45,6 +48,8 @@ targets:
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: "Copyright 2026 Flameborn. MIT License."
         NSPrincipalClass: NSApplication
+        NSAppleScriptEnabled: true
+        OSAScriptingDefinition: Mint.sdef
         # Opens a window in a folder; never the app that folders open with by themselves.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Folder

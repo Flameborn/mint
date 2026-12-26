@@ -106,6 +106,10 @@ A window has a `profile` (an ID). Its settings are `MintSettings.applying`, then
 
 `AppDelegate.open` takes folders and scripts (`docs/other-apps.md`). A script runs through `TerminalSession.firstCommand`, typed at the first prompt mark, or after 3 s in shells without marks.
 
+### Shortcuts and AppleScript
+
+`Automation` in MintUI does everything, through the same functions as plugins. `App/Sources/Intents.swift` has the Shortcuts actions, in the app target because macOS looks for them there. `App/Resources/Mint.sdef` names the classes and keys in `AppleScript.swift`: change both together, and `docs/automation.md`. Script commands answer at once; only waiting for a command suspends the script (`later`). What may show a dialog runs from the run loop, not from a task.
+
 ### Speech roles
 
 Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, message), which picks the voice, and a pitch. `Speaker.say` defaults to `.message`: pass `.keys` for answers to keys. `Speaker.itemRecorder` records both in tests. `SystemVoice.voice(for:)` chooses the voice as a text is said, by its role and, for output and keys, by its language (`LanguageDetector`).

@@ -61,3 +61,4 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Keys can be sent to programs as other keys or as text: Settings, Keys, "Keys sent to programs as something else". Each replacement counts everywhere or in one program only.
 - Password prompts are recognised on servers and in tmux too: each key says star there, and secure keyboard entry works.
 - A key for every app that contains a letter could make Mint quit unexpectedly. This is fixed.
+- Shortcuts and AppleScript can control Mint: open terminals, run commands and use what they print, type text, and do any of Mint's own commands. In Shortcuts, search for Mint. How it works, with examples, is in docs/automation.md.
