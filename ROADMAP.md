@@ -41,7 +41,7 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Checked in tests with vim and less, and in trial sessions with Neovim, fzf, lazygit, htop and tmux
 - Still open: checks with coding agents
 
-## 0.5: together with Basil (Mint's side begun)
+## 0.5: together with Basil (built)
 
 - Mint opens a window in a folder it is handed, which is how Basil starts terminals. Basil lists it among its terminals
 - Files dropped or pasted from Basil or the Finder become quoted names
@@ -49,8 +49,8 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Cmd+B shows the shell's folder in Basil
 - Mint runs scripts that other apps hand it (`docs/other-apps.md`)
 - Basil's Start menu runs its terminal commands in Mint, when that is the chosen terminal
-- Shared look, sounds, voice settings and key names
-- Mint as Basil's terminal for its command line, by a documented interface that other apps can use too
+- Shift+Return in Basil's command line runs the command in Mint, when that is the chosen terminal; Return stays in Basil, in the background
+- Each app keeps its own settings: nothing is shared
 
 ## Later
 

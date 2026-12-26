@@ -4,7 +4,7 @@ Read this at the start of every session, and update it in the same commit as the
 
 ## State
 
-Roadmap 0.1 to 0.3, most of 0.4 and Mint's side of 0.5 are built and tested, not released. What is open stands in `ROADMAP.md`. The owner's feedback from daily use comes next.
+Roadmap 0.1 to 0.3, most of 0.4 and 0.5 are built and tested, not released. What is open stands in `ROADMAP.md`. The owner's feedback from daily use comes next.
 
 Not checked yet, because no test can hear it:
 
@@ -38,6 +38,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - An action key in the review cursor, with Shift a menu, "so you don't need to type as much if you choose to". On a folder it goes there in the shell. On a file it opens the default app, or the editor chosen in the settings when the output names a line. The menu always has the others.
 - The action key is Return in the review layer and Enter on the keypad, with Shift the menu. Back to the Cursor is Backspace and keypad Shift+0; a selection starts with R and keypad Shift+5.
 - Basil shows what Mint sends in its active pane, in the current tab.
+- Basil and Mint never share settings; each has its own.
+- Basil's command line runs in the background, as in Total Commander; only a key of its own runs a command in a terminal (Shift+Return in Basil).
 - Basil's Start menu runs commands for a terminal in the chosen one: Mint, WezTerm, iTerm2 or Terminal.
 - GitHub blocks `pull_request_target` in public repositories since 2026-12-02, so the Changelog workflow had stopped. The owner chose to do without that event instead of allowing it: `pull_request` checks the description with a token that can only read, and a push to master adds the entries of the pull requests it merged (`scripts/changelog-pr.py --push`). Basil does the same.
 - When typing moves the choice in fzf and the like to another item, it is said after a pause, as with completions.
