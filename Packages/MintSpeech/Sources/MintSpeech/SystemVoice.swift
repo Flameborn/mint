@@ -34,8 +34,7 @@ public final class SystemVoice: NSObject, Voice {
     }
 
     public func say(_ item: SpeechItem) {
-        let settings = roles[item.role] ?? self.settings
-        let voice = voice(for: item)
+        let (voice, settings) = voice(for: item)
         let utterance = AVSpeechUtterance(string: item.text)
         utterance.voice = voice
         let range = AVSpeechUtteranceMinimumSpeechRate...AVSpeechUtteranceMaximumSpeechRate
@@ -46,19 +45,17 @@ public final class SystemVoice: NSObject, Voice {
         synthesizer.speak(utterance)
     }
 
-    func voice(for item: SpeechItem) -> AVSpeechSynthesisVoice? {
-        let main = found[item.role] ?? Self.voice(for: roles[item.role] ?? settings)
+    /// The voice for a text, with its rate, pitch and volume.
+    func voice(for item: SpeechItem) -> (voice: AVSpeechSynthesisVoice?, settings: VoiceSettings) {
+        let settings = roles[item.role] ?? self.settings, main = found[item.role] ?? Self.voice(for: settings)
         found[item.role] = main
         // Prompts and Mint's own words are in no other language.
         guard !languages.isEmpty, [.output, .keys].contains(item.role), let main,
               let language = detector.language(of: item.text, main: main.language, others: languages.map(\.language)),
-              let choice = languages.first(where: { $0.language == language }) else { return main }
-        var settings = VoiceSettings()
-        settings.identifier = choice.voice
-        settings.language = language
-        let voice = foundLanguages[language] ?? Self.voice(for: settings)
+              let choice = languages.first(where: { $0.language == language }),
+              let voice = foundLanguages[language] ?? Self.voice(for: choice.settings) else { return (main, settings) }
         foundLanguages[language] = voice
-        return voice ?? main
+        return (voice, choice.settings)
     }
 
     public func stop() {

@@ -65,9 +65,16 @@ struct ProfileSettingsView: View {
                     Text("As everywhere").tag(String?.none)
                     ForEach(SystemVoice.voices(language: nil)) { Text("\($0.name), \($0.language)").tag(String?.some($0.id)) }
                 }
-                Switch("Its own pitch", Binding(get: { profile.pitch != nil }, set: { profile.pitch = $0 ? store.value.voice.pitch : nil }))
-                if profile.pitch != nil {
-                    Level(title: "Pitch", value: Binding(get: { profile.pitch ?? 1 }, set: { profile.pitch = $0 }), range: 0.5...2, step: 0.05, text: percent)
+                Switch("Its own rate, pitch and volume", Binding(get: { profile.rate != nil || profile.pitch != nil || profile.volume != nil }, set: { on in
+                    let usual = store.value.voice
+                    profile.rate = on ? usual.rate : nil
+                    profile.pitch = on ? usual.pitch : nil
+                    profile.volume = on ? usual.volume : nil
+                }))
+                if profile.rate != nil || profile.pitch != nil || profile.volume != nil {
+                    Level(title: "Rate", value: Binding(get: { profile.rate ?? store.value.voice.rate }, set: { profile.rate = $0 }), range: 0...1, step: 0.02, text: percent)
+                    Level(title: "Pitch", value: Binding(get: { profile.pitch ?? store.value.voice.pitch }, set: { profile.pitch = $0 }), range: 0.5...2, step: 0.05, text: percent)
+                    Level(title: "Volume", value: Binding(get: { profile.volume ?? store.value.voice.volume }, set: { profile.volume = $0 }), range: 0...1, step: 0.05, text: percent)
                 }
                 Picker("Read new output", selection: $profile.speaksOutput) {
                     Text("As everywhere").tag(Bool?.none)

@@ -12,7 +12,7 @@ struct ProfileTests {
         p.fontSize = 20
         p.speaksOutput = false
         let own = s.applying(p)
-        #expect(own.voice.identifier == "v" && own.voice.pitch == 1.5 && own.voice.rate == 0.7 && own.fontSize == 20 && !own.speaksOutput)
+        #expect(own.voice.identifier == "v" && own.voice.pitch == 1.5 && own.voice.rate == 0.7 && own.voice.volume == s.voice.volume && own.fontSize == 20 && !own.speaksOutput)
         #expect(own.symbols == s.symbols && own.themeDark == s.themeDark)
     }
 

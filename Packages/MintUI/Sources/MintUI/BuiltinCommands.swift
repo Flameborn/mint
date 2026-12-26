@@ -186,8 +186,10 @@ public enum BuiltinCommands {
     }
 
     private static func changeRate(_ controller: TerminalWindowController, _ delta: Double) {
-        let rate = (controller.settingsValue.voice.rate + delta).clamped(to: 0...1)
-        controller.settingsValue.voice.rate = rate
+        // The rate that is heard here: the profile's, if it has its own.
+        let index = controller.settingsValue.profiles.firstIndex { $0.id == controller.profile && $0.rate != nil }
+        let old = index.flatMap { controller.settingsValue.profiles[$0].rate } ?? controller.settingsValue.voice.rate, rate = (old + delta).clamped(to: 0...1)
+        if let index { controller.settingsValue.profiles[index].rate = rate } else { controller.settingsValue.voice.rate = rate }
         controller.session.speaker.say("Rate \(Int((rate * 100).rounded()))")
     }
 }

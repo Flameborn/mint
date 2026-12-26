@@ -15,9 +15,11 @@ public struct Profile: Codable, Sendable, Equatable, Identifiable {
     public var themeLight: String?
     public var themeDark: String?
     public var fontSize: Double?
-    /// The identifier of a voice. Rate and volume stay those of the general voice, which keys change.
+    /// The identifier of a voice.
     public var voice: String?
+    public var rate: Double?
     public var pitch: Double?
+    public var volume: Double?
     public var speaksOutput: Bool?
     public var symbols: SymbolLevel?
     public var keyEcho: KeyEcho?
@@ -37,6 +39,8 @@ public struct Profile: Codable, Sendable, Equatable, Identifiable {
         themeDark = read(.themeDark, nil)
         fontSize = read(.fontSize, Double?.none)?.clamped(to: 6...96)
         voice = read(.voice, nil)
+        rate = read(.rate, Double?.none)?.clamped(to: 0...1)
+        volume = read(.volume, Double?.none)?.clamped(to: 0...1)
         pitch = read(.pitch, Double?.none)?.clamped(to: 0.5...2)
         speaksOutput = read(.speaksOutput, nil)
         symbols = read(.symbols, nil)
@@ -71,6 +75,8 @@ extension MintSettings {
         s.themeDark = profile.themeDark ?? themeDark
         s.fontSize = profile.fontSize ?? fontSize
         s.voice.identifier = profile.voice ?? voice.identifier
+        s.voice.rate = profile.rate ?? voice.rate
+        s.voice.volume = profile.volume ?? voice.volume
         s.voice.pitch = profile.pitch ?? voice.pitch
         s.speaksOutput = profile.speaksOutput ?? speaksOutput
         s.symbols = profile.symbols ?? symbols

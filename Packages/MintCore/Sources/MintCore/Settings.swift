@@ -55,13 +55,16 @@ public struct VoiceSettings: Codable, Sendable, Equatable {
 public struct LanguageVoice: Codable, Sendable, Equatable, Identifiable {
     /// BCP 47 ("de-DE").
     public var language: String
-    /// A voice's identifier; nil is the system's for the language.
-    public var voice: String?
+    /// Its voice, rate, pitch and volume; without an identifier the system's voice for the language.
+    public var settings: VoiceSettings
     public var id: String { language }
 
-    public init(language: String, voice: String? = nil) {
+    /// Starts with the rate, pitch and volume of `usual`; from then on they are its own.
+    public init(language: String, like usual: VoiceSettings = VoiceSettings()) {
         self.language = language
-        self.voice = voice
+        settings = usual
+        settings.identifier = nil
+        settings.language = language
     }
 }
 

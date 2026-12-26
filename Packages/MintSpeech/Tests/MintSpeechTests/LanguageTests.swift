@@ -33,10 +33,15 @@ struct LanguageTests {
         var settings = VoiceSettings()
         settings.language = "en-US"
         let voice = SystemVoice(settings: settings), text = "Die Datei wurde nicht gefunden."
-        #expect(voice.voice(for: SpeechItem(text))?.language == "en-US")
-        voice.languages = [LanguageVoice(language: "de-DE")]
-        #expect(voice.voice(for: SpeechItem(text))?.language == "de-DE" && voice.voice(for: SpeechItem(text, .keys))?.language == "de-DE")
-        #expect(voice.voice(for: SpeechItem(text, .message))?.language == "en-US" && voice.voice(for: SpeechItem("Already up to date."))?.language == "en-US")
+        #expect(voice.voice(for: SpeechItem(text)).voice?.language == "en-US")
+        var german = LanguageVoice(language: "de-DE", like: settings)
+        german.settings.rate = 0.3
+        german.settings.volume = 0.5
+        voice.languages = [german]
+        let own = voice.voice(for: SpeechItem(text)).settings, usual = voice.voice(for: SpeechItem("Already up to date.")).settings
+        #expect(own.rate == 0.3 && own.volume == 0.5 && usual == settings)
+        #expect(voice.voice(for: SpeechItem(text)).voice?.language == "de-DE" && voice.voice(for: SpeechItem(text, .keys)).voice?.language == "de-DE")
+        #expect(voice.voice(for: SpeechItem(text, .message)).voice?.language == "en-US" && voice.voice(for: SpeechItem("Already up to date.")).voice?.language == "en-US")
         let clock = ContinuousClock(), time = clock.measure { for _ in 0..<100 { _ = voice.voice(for: SpeechItem(text)) } }
         #expect(time < .milliseconds(500), "\(time)")
     }

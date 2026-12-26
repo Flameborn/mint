@@ -32,6 +32,23 @@ struct ProfileTests {
         try await live.wait("the output") { live.said.contains("again") }
     }
 
+    /// The keys for the rate change what is heard in this window.
+    @Test func rateKeysChangeTheProfilesRate() async throws {
+        var s = MintSettings(), p = Profile()
+        s.voice.rate = 0.5
+        p.rate = 0.7
+        s.profiles = [p]
+        let commands = MintCommands()
+        BuiltinCommands.register(in: commands)
+        for (profile, general, own) in [(p.id, 0.5, 0.72), (nil, 0.52, 0.7)] {
+            let live = try LiveSession(s, profile: profile)
+            defer { live.close() }
+            live.window.run(try #require(commands.command("speech.faster")))
+            let now = live.window.settingsValue
+            #expect(abs(now.voice.rate - general) < 0.001 && abs((now.profiles[0].rate ?? 0) - own) < 0.001)
+        }
+    }
+
     @Test func commandsFollowTheProfiles() {
         let commands = MintCommands(), profiles = ProfileCommands(commands: commands)
         BuiltinCommands.register(in: commands)

@@ -124,6 +124,24 @@ struct VoiceSettingsView: View {
         Binding(get: { store.value.voices[role.rawValue] != nil }, set: { store.value.voices[role.rawValue] = $0 ? store.value.voice : nil })
     }
 
+    /// By identity: a binding by place would reach past the end while a language is removed.
+    private func settings(_ language: String) -> Binding<VoiceSettings> {
+        Binding(get: { store.value.languageVoices.first { $0.language == language }?.settings ?? VoiceSettings() }, set: { new in
+            if let index = store.value.languageVoices.firstIndex(where: { $0.language == language }) { store.value.languageVoices[index].settings = new }
+        })
+    }
+
+    @ViewBuilder private func sound(_ voice: Binding<VoiceSettings>, sample: String = "This is how Mint reads your terminal.") -> some View {
+        Level(title: "Rate", value: voice.rate, range: 0...1, step: 0.02, text: percent)
+        Level(title: "Pitch", value: voice.pitch, range: 0.5...2, step: 0.05, text: percent)
+        Level(title: "Volume", value: voice.volume, range: 0...1, step: 0.05, text: percent)
+        Button("Try the Voice") {
+            preview?.stop()
+            preview = SystemVoice(settings: voice.wrappedValue)
+            preview?.say(SpeechItem(sample))
+        }
+    }
+
     var body: some View {
         Form {
             Picker("While VoiceOver runs, the terminal is read by", selection: $store.value.speechOutput) {
@@ -153,33 +171,29 @@ struct VoiceSettingsView: View {
                             Text(voice.wrappedValue.language == nil ? "\(choice.name), \(choice.language)" : choice.name).tag(String?.some(choice.id))
                         }
                     }
-                    Level(title: "Rate", value: voice.rate, range: 0...1, step: 0.02, text: percent)
-                    Level(title: "Pitch", value: voice.pitch, range: 0.5...2, step: 0.05, text: percent)
-                    Level(title: "Volume", value: voice.volume, range: 0...1, step: 0.05, text: percent)
-                    Button("Try the Voice") {
-                        preview?.stop()
-                        preview = SystemVoice(settings: voice.wrappedValue)
-                        preview?.say(SpeechItem("This is how Mint reads your terminal."))
-                    }
+                    sound(voice)
                 }
             }
             Section("Other languages") {
-                ForEach($store.value.languageVoices) { $choice in
-                    let name = name(choice.language)
-                    HStack {
-                        Picker(name, selection: $choice.voice) {
-                            Text("Default for the language").tag(String?.none)
-                            ForEach(SystemVoice.voices(language: choice.language)) { Text($0.name).tag(String?.some($0.id)) }
-                        }
-                        Button("Remove") { store.value.languageVoices.removeAll { $0.language == choice.language } }
-                            .accessibilityLabel("Remove \(name)")
-                    }
-                }
-                Picker("Add a language", selection: Binding(get: { "" }, set: { if !$0.isEmpty { store.value.languageVoices.append(LanguageVoice(language: $0)) } })) {
+                Picker("Add a language", selection: Binding(get: { "" }, set: { if !$0.isEmpty { store.value.languageVoices.append(LanguageVoice(language: $0, like: store.value.voice)) } })) {
                     Text("Choose").tag("")
                     ForEach(detectable.filter { language in !store.value.languageVoices.contains { $0.language == language.code } }, id: \.code) { Text($0.name).tag($0.code) }
                 }
                 Text("Mint's voice changes for lines in one of these languages. Short lines, and lines it is not sure of, keep the usual voice.").foregroundStyle(Color.primary.opacity(0.85))
+            }
+            ForEach(store.value.languageVoices) { choice in
+                let name = name(choice.language), own = settings(choice.language)
+                Section(name) {
+                    Picker("Voice", selection: own.identifier) {
+                        Text("Default for the language").tag(String?.none)
+                        ForEach(SystemVoice.voices(language: choice.language)) { Text($0.name).tag(String?.some($0.id)) }
+                    }
+                    // The language's own name for itself: a text that every voice can say.
+                    sound(own, sample: Locale(identifier: choice.language).localizedString(forIdentifier: choice.language) ?? name)
+                    Button("Remove \(name)") { store.value.languageVoices.removeAll { $0.language == choice.language } }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(name)
             }
             Text("More voices can be added in System Settings, Accessibility, Read and Speak.").foregroundStyle(Color.primary.opacity(0.85))
         }
