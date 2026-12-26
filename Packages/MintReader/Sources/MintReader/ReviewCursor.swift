@@ -137,24 +137,14 @@ public final class ReviewCursor {
         return spelled ? spoken.spelled(text) : spoken.line(text).isEmpty ? spoken.spelled(text) : spoken.line(text)
     }
 
+    /// Within the line, as characters are.
     public func moveWord(_ delta: Int) -> String {
-        let here = position, inRow = words(row(here.row)), last = lastRow
+        let here = position, inRow = words(row(here.row))
         let next = delta < 0 ? inRow.last { $0.upperBound <= here.column || ($0.lowerBound < here.column && !$0.contains(here.column)) }
             : inRow.first { $0.lowerBound > here.column }
-        if let next {
-            move(to: ScreenPosition(row: here.row, column: next.lowerBound))
-            return word()
-        }
-        var index = here.row + delta
-        while index >= 0, index <= last {
-            let found = words(row(index))
-            if let target = delta < 0 ? found.last : found.first {
-                move(to: ScreenPosition(row: index, column: target.lowerBound))
-                return word()
-            }
-            index += delta
-        }
-        return (delta < 0 ? "Top, " : "Bottom, ") + word()
+        guard let next else { return (delta < 0 ? "Start, " : "End, ") + word() }
+        move(to: ScreenPosition(row: here.row, column: next.lowerBound))
+        return word()
     }
 
     // MARK: Characters

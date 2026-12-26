@@ -56,6 +56,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Password prompts on servers are recognised too.
 - Mint can be controlled with Shortcuts and AppleScript.
 - Cmd+Q asks while a command runs in any tab or pane: Quit, Don't Quit, and a checkbox "Never ask again".
+- Previous and next word in the review stay in the line, as characters do.
+- Cmd+S turns the reading of new output on and off, and says only "Speech on" or "Speech off". (Q in the review layer stays, because S is the exit status there.)
 - Keys can be defined that send a command with Return.
 
 ## Decided by Claude (change if wrong)

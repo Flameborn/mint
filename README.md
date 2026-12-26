@@ -139,7 +139,7 @@ Anywhere:
 | Cmd+L | repeat what was said last |
 | Cmd+Option+Up, Cmd+Option+Down | faster, slower |
 | Cmd+Option+V | switch between Mint's voice and VoiceOver |
-| Cmd+Option+Q | reading of new output on or off |
+| Cmd+S | speech on or off: whether new output is read |
 | Cmd+N, Cmd+T | new window, new tab |
 | Ctrl+Shift+T, in every app | the quick terminal, and back to where you were (while Mint runs) |
 | Cmd+1 to Cmd+8, Cmd+9 | go to that tab, to the last one; the tab's title is said |

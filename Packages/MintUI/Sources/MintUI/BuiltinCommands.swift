@@ -178,9 +178,9 @@ public enum BuiltinCommands {
         add("speech.status", "Exit Status", "Speech", [key("e", .command)], review: [key("s")]) { $0.session.speaker.say($0.session.statusText) }
         add("speech.suggestion", "Suggestion", "Speech", [key("g", .command)], review: [key("g")]) { $0.session.speaker.say($0.session.suggestionText) }
         add("speech.repeat", "Repeat Last", "Speech", [key("l", .command)]) { $0.session.speaker.say($0.session.speaker.last) }
-        add("speech.quiet", "Read New Output", "Speech", [key("q", [.command, .option])], review: [key("q")]) {
+        add("speech.quiet", "Read New Output", "Speech", [key("s", .command)], review: [key("q")]) {
             $0.session.isQuiet.toggle()
-            $0.session.speaker.say($0.session.isQuiet ? "New output is not read" : "New output is read")
+            $0.session.speaker.say($0.session.isQuiet ? "Speech off" : "Speech on")
         }
         add("speech.code", "Code Reading: All Symbols and Indentation", "Speech", [key("c", [.command, .option])], review: [key("d")]) { $0.session.speaker.say($0.session.toggleCodeReading()) }
         add("speech.faster", "Faster", "Speech", [KeyChord(.up, [.command, .option])]) { changeRate($0, 0.02) }
