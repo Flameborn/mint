@@ -64,6 +64,14 @@ public final class TmuxPane: TerminalConnection {
         }
         ask(.password) { ask(.lines) { ask(.keys) { done(nil) } } }
     }
+    /// The folder of the program in front, by tmux's word. `done` runs on the reading thread.
+    public func askFolder(_ done: @escaping @Sendable (String?) -> Void) {
+        control.send(["display-message -p -t %\(id) '#{pane_current_path}'"]) { blocks, _ in
+            let path = blocks?.first?.first.map { String(decoding: $0, as: UTF8.self) }
+            done(path?.hasPrefix("/") == true ? path : nil)
+        }
+    }
+
     public var foregroundProcess: pid_t? { nil }
 
     private static let shells: Set<String> = ["sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "ash", "nu", "elvish", "xonsh", "pwsh"]

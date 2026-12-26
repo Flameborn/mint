@@ -80,6 +80,12 @@ final class ServerChannel {
         return true
     }
 
+    /// Whether a process of this user runs there under that number, on a machine of that name.
+    func runs(_ process: Int, on host: String) async -> Bool {
+        guard let answer = await Self.run(arguments(["sh"]), input: Data("kill -0 \(process) && uname -n\n".utf8), seconds: 5), answer.status == 0 else { return false }
+        return String(decoding: answer.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == host
+    }
+
     /// Runs a script for sh as the login shell there, because only then it knows where programs are.
     func runAtLogin(_ script: String) async -> String? {
         let line = "exec \"${SHELL:-/bin/sh}\" -lc " + Self.quoted("exec sh -c " + Self.quoted(script)) + "\n"

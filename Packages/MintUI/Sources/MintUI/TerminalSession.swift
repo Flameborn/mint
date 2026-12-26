@@ -84,8 +84,9 @@ final class TerminalSession {
     private(set) var tmux: TmuxSession?
     /// This session is a pane of tmux.
     var tmuxPane: TmuxPane? { pty as? TmuxPane }
-    /// A pane of tmux on another machine, whose disk cannot be asked.
+    /// A pane of tmux on another machine.
     private var isRemoteTmux = false
+    private weak var remoteTmux: TmuxSession?
     /// What was in the pane before is being fetched.
     private var isFilling = false
     /// As they are while the program in front runs, and as they are in general.
@@ -190,12 +191,18 @@ final class TerminalSession {
     private func tmuxStarted(_ control: TmuxControl) {
         guard !hasEnded, let tmux = delegate?.session(self, startsTmux: control) else { return control.abort() }
         self.tmux = tmux
+        tmux.findChannel = { [weak self] in
+            guard let self, let process = pty?.foregroundProcess else { return nil }
+            return serverChannel ?? ServerChannel(process: process, folder: self.control)
+        }
         tmux.onEnd = { [weak self] in self?.tmux = nil }
     }
 
     /// Shows a pane of tmux. `isOld`: it was there before Mint, so what is in it is not read.
-    func attach(_ id: Int, of control: TmuxControl, columns: Int, rows: Int, isOld: Bool, isRemote: Bool = false) {
+    func attach(_ id: Int, of control: TmuxControl, columns: Int, rows: Int, isOld: Bool, remote: TmuxSession? = nil) {
+        let isRemote = remote != nil
         isRemoteTmux = isRemote
+        remoteTmux = remote
         let pane = TmuxPane(id: id, control: control, engine: engine, columns: columns, rows: rows, isRemote: isRemote) { [weak self] in self?.received($0) }
         pty = pane
         isFilling = true
@@ -353,8 +360,8 @@ final class TerminalSession {
                     break
                 }
             }
-            let server = connection == nil ? nil : pty?.foregroundProcess
-            running = Running(command: command, start: Date(), folder: server == nil ? localFolder : serverFolder, server: server, plugin: awaited)
+            let server = isRemoteTmux ? remoteTmux?.channel?.process : connection == nil ? nil : pty?.foregroundProcess
+            running = Running(command: command, start: Date(), folder: server == nil && !isRemoteTmux ? localFolder : serverFolder, server: server, plugin: awaited)
             awaited = nil
             unreadBy = running?.plugin?.id
             plugins?.manager.send(.start(command: command, folder: running?.folder, plugin: unreadBy), terminal: id, runner: unreadBy)
@@ -867,16 +874,20 @@ final class TerminalSession {
         let command = review.indexOfCommand(in: commands.map(\.command)).map { commands[$0] }
         // In a full-screen program there are no earlier commands to look at.
         let owner = engine.isAlternateScreen ? commands.last : command, headers = review.headersAbove
-        let isOnServer = owner?.server != nil || (owner == nil && connection != nil)
-        if isRemoteTmux { return found(review.actions(ActionFinder(folders: [], isLocal: false), command: command?.command)) }
+        let isOnServer = owner?.server != nil || (owner == nil && connection != nil) || isRemoteTmux
         guard isOnServer else {
             return found(review.actions(ActionFinder(command: owner?.command ?? "", folder: owner?.folder ?? localFolder, headers: headers), command: command?.command))
         }
         // Addresses and commands need no disk, and a connection that ended can no longer be asked.
         let withoutDisk = { [review] in review.actions(ActionFinder(folders: [], isLocal: false), command: command?.command) }
-        guard let channel = serverChannel, owner == nil || owner?.server == channel.process else { return found(withoutDisk()) }
-        let place = review.position, folder = owner?.folder ?? serverFolder
+        guard let channel = serverChannel, owner == nil || isRemoteTmux || owner?.server == channel.process, owner.map({ !$0.command.hasPrefix("ssh ") }) ?? true else {
+            // What another ssh printed there names files of a third machine.
+            return found(withoutDisk())
+        }
+        let place = review.position, known = owner?.folder ?? serverFolder
         Task {
+            // Shells that Mint did not start may not tell their folder; tmux knows it.
+            let folder = known == nil ? await tmuxFolder() : known
             let result = await channel.resolve { [review] home, isFolder in
                 review.actions(ActionFinder(command: owner?.command ?? "", folder: folder, headers: headers, serverHome: home, isFolder: isFolder), command: command?.command)
             }
@@ -887,8 +898,14 @@ final class TerminalSession {
         }
     }
 
+    private func tmuxFolder() async -> String? {
+        guard let tmuxPane else { return nil }
+        return await withCheckedContinuation { done in tmuxPane.askFolder { done.resume(returning: $0) } }
+    }
+
     /// To the server whose prompt or program is here.
     var serverChannel: ServerChannel? {
+        if isRemoteTmux { return remoteTmux?.channel }
         guard connection != nil, let process = pty?.foregroundProcess else { return nil }
         if channel?.process != process { channel = ServerChannel(process: process, folder: control) }
         return channel

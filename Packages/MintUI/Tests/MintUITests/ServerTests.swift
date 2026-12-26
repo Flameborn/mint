@@ -232,11 +232,29 @@ struct ServerTests {
             tabs[0].session.type("echo /etc/hosts https://example.com/x")
             try await live.wait("the names") { live.said.contains { $0.contains("example") && !$0.contains("echo") } }
             _ = tabs[0].session.review.moveLine(-1)
-            var found: [ActionTarget]?
-            tabs[0].session.actionsAtReview { found = $0?.all.map(\.target) }
-            #expect(found == [.address(URL(string: "https://example.com/x")!)] && tabs[0].session.localFolder == nil)
+            try await live.wait("the way to ask the server") { tabs[0].session.serverChannel != nil }
+            @MainActor func targets(_ session: TerminalSession) async throws -> [ActionTarget] {
+                var found: [ActionTarget]?
+                session.actionsAtReview { found = $0?.all.map(\.target) ?? [] }
+                try await live.wait("the names here") { found != nil }
+                return found ?? []
+            }
+            // Only the machine that tmux runs on is asked.
+            let channel = try #require(tabs[0].session.serverChannel), me = Int(ProcessInfo.processInfo.processIdentifier)
+            #expect(await !channel.runs(me, on: "elsewhere"))
+            #expect(await !channel.runs(99_999_999, on: ProcessInfo.processInfo.hostName))
+            let both = try await targets(tabs[0].session)
+            #expect(both.contains(.address(URL(string: "https://example.com/x")!)) && both.contains(.serverFile(path: "/etc/hosts", line: nil)) && tabs[0].session.localFolder == nil, "\(both)")
+            // Names count from the folder of the shell, which tmux knows when the shell does not tell.
+            try FileManager.default.createDirectory(at: server.home.appendingPathComponent("work"), withIntermediateDirectories: true)
+            try "x".write(to: server.home.appendingPathComponent("work/notes.txt"), atomically: true, encoding: .utf8)
+            tabs[0].session.type("cd \(server.home.path)/work; echo see notes.txt")
+            try await live.wait("the file's name") { live.said.contains { $0.hasPrefix("see notes") } }
+            _ = tabs[0].session.review.moveLine(-1)
+            let file = try await targets(tabs[0].session)
+            #expect(file.contains { if case .serverFile(let path, _) = $0 { path.hasSuffix("/home/work/notes.txt") } else { false } }, "\(file)")
             #expect(tabs[0].session.links().allSatisfy { if case .address = $0.target { true } else { false } })
-            #expect(run("/usr/bin/pkill", ["-KILL", "-f", "ssh -F \(server.config)"]) == 0)
+            #expect(run("/usr/bin/pkill", ["-KILL", "-f", "ssh .*-F \(server.config)"]) == 0)
             try await live.wait("the end") { tabs.isEmpty && live.session.tmux == nil }
             #expect(live.said.contains { $0.hasPrefix("tmux has ended") }, "\(live.said)")
             live.session.type("echo $((7*8))")

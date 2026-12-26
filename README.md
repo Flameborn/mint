@@ -180,7 +180,7 @@ tmux keeps programs running when the connection is lost or Mint is closed. Mint 
 - You can also type `tmux -CC attach -t name`. It is the -CC that makes tmux work this way; without it tmux draws its own screen as before.
 - "Detach from tmux" (Cmd+Option+Shift+T) closes the tabs, and everything goes on in tmux. So does Escape in the terminal where tmux was started. Closing a tab asks whether to detach or to end what runs in it. Quitting Mint detaches.
 
-Prompts, commands and exit statuses are told in the tabs and panes that Mint opens, in zsh, bash and Fish 4. Mint starts those shells with its scripts, as it does on servers; tmux's settings stay as they are. Shells that were started in tmux elsewhere, or by a `default-command` of your own, go without. On a server the action key opens web addresses in tmux, but no files.
+Prompts, commands and exit statuses are told in the tabs and panes that Mint opens, in zsh, bash and Fish 4. Mint starts those shells with its scripts, as it does on servers; tmux's settings stay as they are. Shells that were started in tmux elsewhere, or by a `default-command` of your own, go without. On a server the action key finds files and folders in tmux's tabs too, as at the server's prompt, unless tmux runs on yet another machine behind it.
 
 tmux 3.0 or newer is needed on the machine where it runs.
 

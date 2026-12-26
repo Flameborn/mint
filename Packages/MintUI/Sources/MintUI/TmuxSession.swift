@@ -41,6 +41,10 @@ final class TmuxSession {
     private var hasOwnSizes = true
     /// Set by the session it runs in.
     var onEnd: (() -> Void)?
+    /// The connection of the ssh it runs through; set by the session it runs in.
+    var findChannel: (() -> ServerChannel?)?
+    /// To the machine that tmux runs on, once that is certain.
+    private(set) var channel: ServerChannel?
 
     /// It runs on another machine: names in its output are not files of this Mac.
     let isRemote: Bool
@@ -98,6 +102,17 @@ final class TmuxSession {
 
     private func window(_ id: Int) -> Window? { windows.first { $0.id == id } }
 
+    /// tmux can run further away than the ssh of this Mac goes, behind another ssh or in a container.
+    private func checkChannel() {
+        guard isRemote, let found = findChannel?() else { return }
+        ask(["display-message -p '#{pid} #{host}'"]) { [weak self] blocks, _ in
+            let words = (self?.text(blocks) ?? "").split(separator: " ", maxSplits: 1)
+            guard words.count == 2, let process = Int(words[0]), process > 1 else { return }
+            let host = String(words[1])
+            Task { if await found.runs(process, on: host) { self?.channel = found } }
+        }
+    }
+
     // MARK: Sessions
 
     func sessions(_ done: @escaping @MainActor ([TmuxSessionInfo]) -> Void) {
@@ -150,6 +165,7 @@ final class TmuxSession {
                 control.send("refresh-client -C \(size.columns),\(size.rows)")
             }
             control.send(TmuxPane.subscription)
+            checkChannel()
             // A command of the user's own for new windows stays.
             if usesScripts, blocks?.count == 3, blocks![2].allSatisfy(\.isEmpty), let argument = TmuxShell.argument() {
                 shell = " " + argument

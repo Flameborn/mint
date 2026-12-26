@@ -5,7 +5,7 @@
 folder="${0%/*}"
 [ -t 0 ] && [ -t 1 ] || exec ssh "$@"
 
-host="" skip=""
+host="" skip="" tmux=""
 for word in "$@"; do
     if [ -n "$skip" ]; then skip=""; continue; fi
     case "$word" in
@@ -24,14 +24,18 @@ for word in "$@"; do
             done ;;
         *)
             # A second word is a command to run.
-            [ -z "$host" ] || exec ssh "$@"
+            if [ -n "$host" ]; then
+                # tmux for Mint's tabs: as it was typed, but the server can be asked about files.
+                case "$*" in *tmux*\ -CC*) tmux=1; break ;; esac
+                exec ssh "$@"
+            fi
             host="$word" ;;
     esac
 done
 [ -n "$host" ] || exec ssh "$@"
 # So can the configuration say.
 config=$(ssh -G "$@" 2>/dev/null)
-if printf '%s\n' "$config" | grep -Ei '^(remotecommand|sessiontype|requesttty) ' |
+if [ -z "$tmux" ] && printf '%s\n' "$config" | grep -Ei '^(remotecommand|sessiontype|requesttty) ' |
    grep -Eivq '^(remotecommand none|sessiontype default|requesttty (auto|true|yes|force))$'; then
     exec ssh "$@"
 fi
@@ -46,6 +50,8 @@ if [ -d "$MINT_CONTROL" ]; then
         *) ln -sf "$own" "$MINT_CONTROL/$$" ;;
     esac
 fi
+
+[ -z "$tmux" ] || exec ssh "$@"
 
 code=$({
     printf '%s\n' 'umask 077; d=$(mktemp -d 2>/dev/null) || exec "${SHELL:-/bin/sh}" -l' "cat > \"\$d/.zshenv\" <<'MINT_END'"
