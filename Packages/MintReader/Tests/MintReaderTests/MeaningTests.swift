@@ -6,13 +6,43 @@ import Testing
 
 struct MeaningTests {
     @Test func percentages() {
-        #expect(Percentage.find("Downloading 45.3% of 10 MB") == 45)
-        #expect(Percentage.find("100 %|###|") == 100)
-        #expect(Percentage.find("250%") == nil)
-        #expect(Percentage.find("a 5 b") == nil)
         var steps = ProgressSteps()
         #expect([0, 5, 9, 10, 14, 31, 100].map { steps.step($0) } == [nil, nil, nil, 10, nil, 31, 100])
         #expect(steps.step(55, bar: "other") == 55)
+        #expect(steps.step(3) == nil && steps.step(12) == 12)
+    }
+
+    @Test func barsOfRealProgramsAreAPosition() {
+        func percent(_ line: String, _ state: LineMeter.State = .redrawn) -> Int? {
+            if case .progress(let value, _, _) = LineMeter.read(line, state) { value } else { nil }
+        }
+        #expect(percent("Downloading 45.3% of 10 MB") == 45)
+        #expect(percent("250%") == nil && percent("a 5 b") == nil && percent("see a/b 5/9") == nil)
+        // curl -#, its table, tqdm, pip, cargo and wget.
+        #expect(percent("##                                2.2%", .shown) == 2)
+        #expect(percent("################################ 100.0%", .done) == 100)
+        #expect(percent("45 45.5M   45 20.7M    0     0  76.6M      0 --:--:-- --:--:-- --:--:-- 76.4M", .shown) == 45)
+        #expect(percent(" 45%|\u{2588}\u{2588}\u{2588}\u{258C}     | 45/100 [00:05<00:06, 9.1it/s]", .shown) == 45)
+        #expect(percent("\u{2501}\u{2501}\u{2501}\u{2501}\u{2501} 1.1/5.5 MB 86.2 MB/s eta 0:00:01", .shown) == 20)
+        #expect(percent("Building [=====>          ] 3/10: serde", .shown) == 30)
+        #expect(percent("a.zip   50%[=======>       ]  10M  5MB/s", .shown) == 50)
+        #expect(LineMeter.read("\u{2826} Bottle wget (1.25.0)   ####     Downloading 800.0KB/  1.6MB", .redrawn)
+            == .progress(50, bar: "Bottlewget1250Downloading", text: "Bottle wget (1.25.0) Downloading 800.0KB/ 1.6MB"))
+        // Sentences and finished lines stay as they are, without the bar.
+        #expect(LineMeter.read("/dev/disk1 926Gi 13Gi 50% /", .done) == .text("/dev/disk1 926Gi 13Gi 50% /"))
+        #expect(LineMeter.read("Coverage: 85%", .shown) == .text("Coverage: 85%"))
+        #expect(LineMeter.read("a.zip 100% [==========>] 20M", .done) == .text("a.zip 100% 20M"))
+        #expect(LineMeter.read("==========", .done) == .text("=========="))
+    }
+
+    @Test func spinnersAreWork() {
+        #expect(LineMeter.read("\u{280B}", .shown) == .working(""))
+        #expect(LineMeter.read("\u{280B} Installing things", .redrawn) == .working("Installing things"))
+        #expect(LineMeter.read("Installing |", .redrawn) == .working("Installing"))
+        #expect(LineMeter.read("#=O#-   #", .shown) == .working(""))
+        #expect(LineMeter.read("> ", .shown) == .text(">") && LineMeter.read(">>> ", .shown) == .text(">>>") && LineMeter.read("# ", .shown) == .text("#"))
+        #expect(LineMeter.read("- one", .done) == .text("- one") && LineMeter.read("- one?", .shown) == .text("- one?"))
+        #expect(LineMeter.read("|", .shown) == .working("") && LineMeter.read("\u{273B} Thinking", .redrawn) == .working("Thinking"))
     }
 
     @Test func triggers() {

@@ -1,14 +1,6 @@
 import Foundation
 import MintCore
 
-/// Finds a percentage in a line, as progress bars print it.
-public enum Percentage {
-    public static func find(_ text: String) -> Int? {
-        guard text.contains("%"), let match = text.firstMatch(of: /(?:^|[^\d.,])(\d{1,3})(?:[.,]\d+)?\s?%/), let value = Int(match.1), value <= 100 else { return nil }
-        return value
-    }
-}
-
 /// When a percentage is worth telling: each ten, once, for each bar apart.
 public struct ProgressSteps: Sendable {
     private var last: [String: Int] = [:]
@@ -22,7 +14,8 @@ public struct ProgressSteps: Sendable {
         last[bar] = step
         // A first look at something under way says where it is; one that starts says nothing.
         guard let before else { return step == 0 ? nil : percent }
-        return step == before ? nil : percent
+        // Back at the start is another download, which has nothing to tell yet.
+        return step == before || step == 0 ? nil : percent
     }
 }
 

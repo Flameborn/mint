@@ -45,3 +45,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - When typing in fzf moves the choice to another item, that item is read after a short pause, or "No match" when nothing is left.
 - Commands in tmux are read like outside it: their output, also when it comes later or scrolls, and only from the pane you are in. Typing beside another pane no longer repeats the whole line.
 - htop reads the chosen item when its menus open, instead of the whole list of processes.
+- Cmd+1 to Cmd+8 go to a tab, Cmd+9 to the last one. Changing tabs says the title of the terminal, or its place when it has none.
+- Spinners of npm, Homebrew and others are not read: Mint says "Working" once, with what is being done when the program tells.
+- Progress bars are told every ten percent without their symbols, also those of curl, pip, Homebrew and others that show sizes instead of percentages.
+- Lines with a percentage are read whole in full-screen programs, no longer only the number.

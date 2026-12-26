@@ -79,6 +79,25 @@ struct OutputTests {
         #expect(r.reader.update(at: r.time + 0.2).isEmpty)
     }
 
+    @Test func spinnersAndBarsAreNoText() {
+        let r = Reading(prompt + "npm i")
+        func kinds(_ key: KeyKind?, _ output: String) -> [Spoken] {
+            r.time += 5
+            if let key { r.reader.keyPressed(key, at: r.time) }
+            r.engine.process(output)
+            return r.reader.update(at: r.time + 0.05)
+        }
+        #expect(kinds(.enter, "\r\n\u{1b}]133;C\u{7}") == [])
+        #expect(kinds(nil, "\u{1b}[1G\u{1b}[0K\u{2819}") == [Spoken("", .working)])
+        #expect(kinds(nil, "\u{1b}[1G\u{1b}[0K\u{2839}") == [Spoken("", .working)])
+        // As npm prints its result over the spinner, and turns on.
+        #expect(kinds(nil, "\u{1b}[1G\u{1b}[0Kadded 65 packages\r\n\u{2807}").map(\.text) == ["added 65 packages", ""])
+        // The bar grows; its number is what counts, and at the end it is not read again as symbols.
+        #expect(kinds(nil, "\r\u{1b}[K##    20.0%").map(\.percent) == [20])
+        #expect(kinds(nil, "\r####  40.0%").map(\.percent) == [40])
+        #expect(kinds(nil, "\r######100.0%\r\nend\r\n").map(\.text).last == "end")
+    }
+
     @Test func quietWhenOutputIsOff() {
         var s = MintSettings()
         s.speaksOutput = false

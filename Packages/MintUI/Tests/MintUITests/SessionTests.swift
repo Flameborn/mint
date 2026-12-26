@@ -263,6 +263,51 @@ struct SessionTests {
         }
     }
 
+    @Test func spinnersSayWorkingOnceAndBarsTheirSteps() async throws {
+        try await LiveSession.run { live in
+            // Like npm: a spinner without words, then the result over it, and the spinner again.
+            live.session.type("for i in 1 2 3; do for c in \u{280B} \u{2819} \u{2839}; do printf '\\e[1G\\e[0K%s' $c; sleep 0.05; done; done; printf '\\e[1G\\e[0Kadded 5\\n\u{2819}'; sleep 0.2; printf '\\e[1G\\e[0K'; echo end")
+            try await live.wait("the end") { live.said.contains("end") }
+            #expect(live.said.filter { $0 != "greater" } == ["Working", "added 5", "end"])
+            // Like curl: a bar of growing length, told each ten percent.
+            let start = live.said.count
+            live.session.type("for i in 5 14 17 25 29 100; do printf '\\r%s %d.0%%' ${(l:i::#:)} $i; until [ -e bar$i ]; do sleep 0.02; done; done; echo; echo over")
+            for i in [5, 14, 17, 25, 29, 100] {
+                try await live.wait("\(i)%") { live.session.reader.line.text.contains(" \(i).0%") }
+                try Data().write(to: live.home.appendingPathComponent("bar\(i)"))
+            }
+            try await live.wait("the end of the bar") { live.said.contains("over") }
+            #expect(live.said[start...].filter { $0 != "greater" } == ["14 percent", "25 percent", "100 percent", "over"])
+        }
+    }
+
+    @Test func tabsSayTheirTitle() async throws {
+        try await LiveSession.run { first in
+            #expect(first.window.tabName == "Tab 1 of 1")
+            first.session.type("printf '\\e]2;Notes - vim\\a'; echo titled")
+            try await first.wait("the title") { first.said.contains("titled") }
+            #expect(first.window.tabName.hasPrefix("Notes"))
+            first.window.goToTab(1)
+            #expect(first.said.last?.hasPrefix("Notes") == true)
+            first.window.goToTab(4)
+            #expect(first.said.last == "No tab 4")
+
+            // Changing tabs, however it was done; another window says nothing.
+            let second = try LiveSession(MintSettings())
+            defer { second.close() }
+            let change = Notification(name: NSWindow.didBecomeKeyNotification)
+            first.window.windowDidBecomeKey(change)
+            second.window.windowDidBecomeKey(change)
+            #expect(!second.said.contains { $0.hasPrefix("Tab ") })
+            try #require(first.window.window).addTabbedWindow(try #require(second.window.window), ordered: .above)
+            let said = first.said.count
+            first.window.windowDidBecomeKey(change)
+            #expect(first.said[said...].contains { $0.hasPrefix("Notes") })
+            second.window.windowDidBecomeKey(change)
+            #expect(second.said.contains("Tab 2 of 2"))
+        }
+    }
+
     @Test func otherTabsAndLongCommandsAreToldElsewhere() async throws {
         var s = MintSettings()
         s.longCommand = 0.3

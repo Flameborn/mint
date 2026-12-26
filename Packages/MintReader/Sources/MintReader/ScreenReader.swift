@@ -10,8 +10,10 @@ public struct Spoken: Equatable, Sendable {
         /// Text a program printed.
         case output
         case prompt
-        /// A line that is redrawn with another percentage.
+        /// A progress bar, or a line that is redrawn with another percentage.
         case progress
+        /// A spinner turns; the text is what stands beside it, or empty.
+        case working
         /// Mint's own words, such as an exit status.
         case message
     }
@@ -22,6 +24,9 @@ public struct Spoken: Equatable, Sendable {
     public var color: ScreenColor?
     /// Where a line that was printed starts, unless a full-screen program drew it.
     public var row: Int?
+    /// Of progress: how far it is, and the words before it, which tell bars apart.
+    public var percent = 0
+    public var bar = ""
     /// Spaces before the text on the screen.
     public var indent = 0
 
@@ -188,7 +193,7 @@ public final class ScreenReader {
         } else {
             result = readMain(before, now, beforeLine, nowLine, beforeFirst, nowFirst, cursor, mark, reply, time)
         }
-        result.removeAll { $0.text.isEmpty }
+        result.removeAll { $0.text.isEmpty && $0.kind != .working }
         // The first thing said answers the key; what follows arrives on its own.
         if !result.isEmpty { key = nil }
         return result
@@ -214,6 +219,9 @@ public final class ScreenReader {
                 + newText(from: ScreenPosition(row: cursor.row, column: 0), to: cursor)
         }
         if sameLine {
+            // A spinner or a bar, also when it is the first a command shows.
+            if reply == nil || reply == .enter, !nowLine.isMarked, nowLine.text != beforeLine.text, settings.speaksOutput,
+               let meter = meter(nowLine.text, nowLine.characters.starts(with: beforeLine.characters) ? .shown : .redrawn) { return [meter] }
             // A prompt behind output that was read already, or what a command prints right away.
             if reply == .enter || (nowLine.isMarked && !beforeLine.isMarked), let mark, mark < cursor {
                 return newText(from: mark, to: cursor)
@@ -224,9 +232,6 @@ public final class ScreenReader {
             if let mark, mark < cursor, beforeLine.characters.count <= nowLine.characters.count,
                nowLine.characters.starts(with: beforeLine.characters) {
                 return newText(from: mark, to: cursor)
-            }
-            if nowLine.text != beforeLine.text, settings.speaksOutput, Percentage.find(nowLine.text) != nil {
-                return [Spoken(nowLine.text.trimmingTrailingSpaces, .progress)]
             }
             // Progress on one line: not more often than it can be followed.
             if nowLine.text != beforeLine.text, settings.speaksOutput, time - lastLineReading >= 2 {
@@ -253,6 +258,19 @@ public final class ScreenReader {
 
     // MARK: Output
 
+    /// A spinner or a bar; nil for a line that is read as it is.
+    private func meter(_ text: String, _ state: LineMeter.State) -> Spoken? {
+        switch LineMeter.read(text, state) {
+        case .text: return nil
+        case .working(let rest): return Spoken(rest, .working)
+        case .progress(let percent, let bar, let rest):
+            var result = Spoken(rest, .progress)
+            result.percent = percent
+            result.bar = bar
+            return result
+        }
+    }
+
     /// What programs printed between two places, and the shell's prompt, line by line. Typed
     /// commands are left out: they were read while typing.
     private func newText(from start: ScreenPosition, to end: ScreenPosition) -> [Spoken] {
@@ -263,11 +281,13 @@ public final class ScreenReader {
             first = end.row - mostLines
             result.append(Spoken("\(skipped) lines skipped", .output))
         }
-        var output = "", prompt = "", color: ScreenColor?, lineStart: Int?
+        var output = "", prompt = "", color: ScreenColor?, lineStart: Int?, wholeLine = ""
         for (offset, row) in engine.rows(first..<end.row + 1).enumerated() {
             let index = first + offset
             if lineStart == nil { lineStart = index }
             let from = index == start.row ? start.column : 0, to = index == end.row ? end.column : row.cells.count
+            // Of a line that was read in part, the rest may be the end of a bar.
+            wholeLine += row.text(to: to)
             for column in from..<max(from, min(to, row.cells.count)) {
                 let cell = row.cells[column]
                 if cell.isWideTail { continue }
@@ -281,6 +301,15 @@ public final class ScreenReader {
                 }
             }
             if !row.wraps || index == end.row {
+                let isDone = index < end.row
+                if prompt.isEmpty, !output.allSatisfy({ $0 == " " }) {
+                    if var meter = meter(wholeLine, isDone ? .done : .shown) {
+                        meter.row = lineStart
+                        result.append(meter)
+                        output = ""
+                    } else if case .text(let text) = LineMeter.read(output, isDone ? .done : .shown) { output = String(repeating: " ", count: Indentation.of(output)) + text }
+                }
+                wholeLine = ""
                 for (text, kind) in [(output, Spoken.Kind.output), (prompt, .prompt)] {
                     let trimmed = text.trimmingCharacters(in: .whitespaces)
                     if !trimmed.isEmpty { result.append(Spoken(trimmed, kind, color: kind == .output ? color : nil, row: lineStart, indent: Indentation.of(text))) }
@@ -315,7 +344,7 @@ public final class ScreenReader {
             } else if end == start, !old[line].isEmpty {
                 // A line that is still being written, or a progress bar: read once it is done.
                 hasUnreadLine = true
-                return []
+                return lines([shown.rows[start]], .redrawn).filter { $0.kind != .output }
             }
         } else {
             // More than a screen of it: what is left. Elsewhere the program drew something new.
@@ -324,7 +353,7 @@ public final class ScreenReader {
             hasUnreadLine = false
         }
         guard start <= end, scrolled != 0 || (start...end).contains(where: { new[$0] != old[$0] }) else { return [] }
-        return lines(Array(shown.rows[start...end]), inProgram: true)
+        return lines(Array(shown.rows[start..<end]), inProgram: true) + lines([shown.rows[end]], .shown, inProgram: true)
     }
 
     private func changedRows(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ beforeFirst: Int, _ nowFirst: Int, onlyAbove: Bool) -> [Spoken] {
@@ -332,17 +361,18 @@ public final class ScreenReader {
         let old = Dictionary(uniqueKeysWithValues: before.rows.enumerated().map { ($0.offset + beforeFirst, $0.element.trimmedText) })
         return lines(now.rows.enumerated().filter { index, row in
             (!onlyAbove || index < now.cursorRow) && !row.isBlank && old[index + nowFirst] != row.trimmedText
-        }.map(\.element))
+        }.map(\.element), .redrawn)
     }
 
     /// `inProgram`: vim, Neovim and less put a tilde in each row after the end of the file.
-    private func lines(_ rows: [ScreenRow], inProgram: Bool = false) -> [Spoken] {
+    /// With a `state`, spinners and bars are told apart; the rows of a page are read as they are.
+    private func lines(_ rows: [ScreenRow], _ state: LineMeter.State? = nil, inProgram: Bool = false) -> [Spoken] {
         rows.filter { !inProgram || $0.trimmedText != "~" }.map { row in
             let text = row.text().trimmingCharacters(in: .whitespaces)
-            return Spoken(text, Percentage.find(text) == nil ? .output : .progress,
-                          color: row.cells.first { $0.style.text != .standard && !$0.text.isEmpty && $0.text != " " }?.style.text,
+            if let state, let meter = meter(text, state) { return meter }
+            return Spoken(text, .output, color: row.cells.first { $0.style.text != .standard && !$0.text.isEmpty && $0.text != " " }?.style.text,
                           indent: Indentation.of(row.text()))
-        }.filter { !$0.text.isEmpty }
+        }.filter { !$0.text.isEmpty || $0.kind == .working }
     }
 
     // MARK: Answers to keys

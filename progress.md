@@ -41,6 +41,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Basil's Start menu runs commands for a terminal in the chosen one: Mint, WezTerm, iTerm2 or Terminal.
 - GitHub blocks `pull_request_target` in public repositories since 2026-12-02, so the Changelog workflow had stopped. The owner chose to do without that event instead of allowing it: `pull_request` checks the description with a token that can only read, and a push to master adds the entries of the pull requests it merged (`scripts/changelog-pr.py --push`). Basil does the same.
 - When typing moves the choice in fzf and the like to another item, it is said after a pause, as with completions.
+- Going to another tab with a key says the title of its terminal, if it has one.
+- Spinners are not read; Mint says "Working". Progress bars are told by their position, without their symbols.
 
 ## Decided by Claude (change if wrong)
 
@@ -91,6 +93,10 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - The choice that typing moves in fzf is a highlight that stands by itself in another row than the cursor, so search matches and selections in editors do not count. It is said only when it changed; "No match" when none is left. It uses the pause of the completion list.
 - Tildes that vim, Neovim and less put after the end of a file are left out when a page is read.
 - A background that most of the screen has is the program's theme, not a highlight.
+- Cmd+1 to Cmd+8 go to a tab, Cmd+9 to the last, as in browsers. The title is said however the tab was changed, also while VoiceOver runs; a tab without a title says its place ("Tab 2 of 3").
+- "Working" is said once for each command, with the words beside the spinner; later only new words, at most every 2 seconds. The Progress setting "none" turns it off too.
+- A position is a percentage, sizes ("1.2/5.5 MB") or, beside a bar, counts ("3/10"). A finished line keeps its words and loses only the bar; a page of a full-screen program is read whole. Checked with npm, Homebrew, pip and curl on 2026-12-26; cargo, tqdm and wget only by their usual lines.
+- The arrow before headings ("==>") is not read, except when all symbols are.
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.

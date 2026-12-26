@@ -423,9 +423,38 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         }
     }
 
+    // MARK: Tabs
+
+    private var tabs: [NSWindow] { window.map { $0.tabGroup?.windows ?? [$0] } ?? [] }
+    /// The window that had the keys last, to tell a change of tabs from one of windows.
+    private static weak var lastKeyWindow: NSWindow?
+
+    /// By its place, from 1; nil is the last.
+    func goToTab(_ number: Int?) {
+        let tabs = tabs
+        guard let target = number.map({ tabs.indices.contains($0 - 1) ? tabs[$0 - 1] : nil }) ?? tabs.last else {
+            return speaker.say("No tab \(number ?? 0)", .keys)
+        }
+        // The new tab says its title itself, however it was reached.
+        if target === window { sayTab() } else { target.makeKeyAndOrderFront(nil) }
+    }
+
+    /// The title its shell or program set, else its place.
+    var tabName: String {
+        let title = session.title.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty { return SpokenText(settings.value).line(title) }
+        return "Tab \((tabs.firstIndex { $0 === window } ?? 0) + 1) of \(tabs.count)"
+    }
+
+    private func sayTab() { speaker.say(tabName, .keys) }
+
     // MARK: Window
 
-    public func windowDidBecomeKey(_ notification: Notification) { terminal.focusChanged(window?.firstResponder === terminal) }
+    public func windowDidBecomeKey(_ notification: Notification) {
+        terminal.focusChanged(window?.firstResponder === terminal)
+        if let last = Self.lastKeyWindow, last !== window, tabs.contains(where: { $0 === last }) { sayTab() }
+        Self.lastKeyWindow = window
+    }
 
     public func windowDidResignKey(_ notification: Notification) {
         terminal.focusChanged(false)

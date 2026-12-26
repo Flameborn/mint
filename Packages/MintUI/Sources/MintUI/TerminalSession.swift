@@ -270,6 +270,7 @@ final class TerminalSession {
             let server = connection == nil ? nil : pty?.foregroundProcess
             running = Running(command: command, start: Date(), folder: server == nil ? localFolder : serverFolder, server: server)
             progress = ProgressSteps()
+            workingTexts = []
         case .commandEnded(let status):
             // Shells also report an end without a command, after Return on an empty line.
             var endedServer = false
@@ -324,16 +325,27 @@ final class TerminalSession {
             // Already in words: characters have been named, and lines are read as they are.
             speaker.say(spoken.map { SpeechItem(indented($0, $0.text.count > 1 ? text.line($0.text) : $0.text), Self.role($0.kind)) }.filter { !$0.text.isEmpty }, interrupting: true)
         } else if !isQuiet {
-            var items = spoken.compactMap { line -> SpeechItem? in
-                if line.kind == .progress, let percent = Percentage.find(line.text) {
-                    tellProgress(percent, bar: String(line.text.prefix { !$0.isNumber }), line: line.text)
-                    return nil
+            var items: [SpeechItem] = []
+            func sayItems() {
+                if items.count > 401 { items = [SpeechItem("\(items.count - 400) lines skipped", .message)] + items.suffix(400) }
+                if !items.isEmpty { speaker.say(items, interrupting: false) }
+                items = []
+            }
+            for line in spoken {
+                // In the order of the screen: what stands before a bar is said before it.
+                if line.kind == .progress || line.kind == .working { sayItems() }
+                if line.kind == .progress {
+                    tellProgress(line.percent, bar: line.bar, line: line.text)
+                    continue
+                }
+                if line.kind == .working {
+                    tellWorking(line.text)
+                    continue
                 }
                 let words = text.line(line.text)
-                return words.isEmpty ? nil : SpeechItem(indented(line, colorName(line).map { "\($0): \(words)" } ?? words), Self.role(line.kind), pitch: pitch(line))
+                if !words.isEmpty { items.append(SpeechItem(indented(line, colorName(line).map { "\($0): \(words)" } ?? words), Self.role(line.kind), pitch: pitch(line))) }
             }
-            if items.count > 401 { items = [SpeechItem("\(items.count - 400) lines skipped", .message)] + items.suffix(400) }
-            if !items.isEmpty { speaker.say(items, interrupting: false) }
+            sayItems()
         }
         for place in changedPlaces { speaker.say(place, .output, interrupting: false) }
     }
@@ -348,7 +360,7 @@ final class TerminalSession {
     private static func role(_ kind: Spoken.Kind) -> SpeechRole {
         switch kind {
         case .reply: .keys
-        case .output, .progress: .output
+        case .output, .progress, .working: .output
         case .prompt: .prompt
         case .message: .message
         }
@@ -402,7 +414,7 @@ final class TerminalSession {
     private func applyTriggers(_ spoken: [Spoken]) -> [Spoken] {
         guard !triggers.isEmpty || watchedText != nil else { return spoken }
         return spoken.compactMap { line in
-            guard line.kind == .output || line.kind == .progress else { return line }
+            guard [.output, .progress, .working].contains(line.kind) else { return line }
             if let text = watchedText, line.text.localizedCaseInsensitiveContains(text) {
                 watchedText = nil
                 tell("Mint", SpokenText(settings).line(line.text))
@@ -486,6 +498,25 @@ final class TerminalSession {
                 self?.tell("Mint", "Nothing new for \(Int(Self.quietSeconds)) seconds")
             }
         }
+    }
+
+    /// What stood beside the spinners of this command, without numbers, which may count seconds.
+    private var workingTexts: Set<String> = []
+    private var lastWorking = Date.distantPast
+
+    /// "Working" once for each command, then only new texts, not more often than they can be followed.
+    private func tellWorking(_ text: String) {
+        guard settings.progress != .none else { return }
+        let words = SpokenText(settings).line(text), key = text.filter { !$0.isNumber }
+        if workingTexts.isEmpty {
+            speaker.say(words.isEmpty ? "Working" : "Working, \(words)", .output, interrupting: false)
+        } else if words.isEmpty || workingTexts.contains(key) || Date().timeIntervalSince(lastWorking) < 2 {
+            return
+        } else {
+            speaker.say(words, .output, interrupting: false)
+        }
+        workingTexts.insert(key)
+        lastWorking = Date()
     }
 
     private func tellProgress(_ percent: Int, bar: String, line: String) {
@@ -878,6 +909,7 @@ final class TerminalSession {
             review.reset()
             engine.scroll(.bottom)
         }
+        if kind == .enter { workingTexts = [] }
         reader.keyPressed(kind)
     }
 

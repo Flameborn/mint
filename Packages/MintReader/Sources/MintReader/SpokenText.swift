@@ -19,7 +19,9 @@ public struct SpokenText: Sendable {
 
     /// A line or part of one; empty when nothing in it can be spoken.
     public func line(_ text: String) -> String {
-        let text = pronounced(text)
+        var text = pronounced(text)
+        // Homebrew and others start their headings with an arrow.
+        if symbols != .all, let arrow = text.prefixMatch(of: /\s*[=\-]{2,}>\s+/) { text.removeSubrange(arrow.range) }
         var result = ""
         var index = text.startIndex
         func add(_ word: String) {
@@ -37,7 +39,7 @@ public struct SpokenText: Sendable {
                 if emoji == .names { add((count > 1 ? "\(count) " : "") + Self.unicodeName(character)) } else if !result.isEmpty, result.last != " " { result += " " }
             } else if Self.isDecoration(character) {
                 if !result.isEmpty, result.last != " " { result += " " }
-            } else if let name = Self.names[character] {
+            } else if let name = Self.name(character) {
                 if countsRepeated, count >= 4 {
                     if symbols != .none { add("\(count) \(name)") }
                 } else if symbols == .all || (symbols == .some && !Self.pausing.contains(character)) {
@@ -87,7 +89,7 @@ public struct SpokenText: Sendable {
         if character == " " || character == "\u{A0}" { return "space" }
         // A symbol the user named; letters keep their names, or "a" could not be spelled.
         if !character.isLetter, !character.isNumber, let own = pronunciations.first(where: { $0.text == String(character) }), !own.spoken.isEmpty { return own.spoken }
-        if let name = Self.names[character] { return name }
+        if let name = Self.name(character) { return name }
         if Self.isDecoration(character) { return Self.unicodeName(character) }
         if emoji != .voice, Self.isEmoji(character) { return Self.unicodeName(character) }
         if saysCapitals, character.isUppercase { return "cap \(character)" }
@@ -106,6 +108,13 @@ public struct SpokenText: Sendable {
     static func isEmoji(_ character: Character) -> Bool {
         guard let first = character.unicodeScalars.first?.properties else { return false }
         return first.isEmojiPresentation || (first.isEmoji && character.unicodeScalars.contains("\u{FE0F}"))
+    }
+
+    /// Also when a character asks to be drawn as text, as the check marks of Homebrew do.
+    private static func name(_ character: Character) -> String? {
+        if let name = names[character] { return name }
+        guard character.unicodeScalars.count == 2, character.unicodeScalars.last == "\u{FE0E}", let first = character.unicodeScalars.first else { return nil }
+        return names[Character(first)]
     }
 
     private static func unicodeName(_ character: Character) -> String {

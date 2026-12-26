@@ -42,7 +42,7 @@ One SwiftPM package per module, each depending only on those above it:
 | `Vendor/ghostty` | libghostty-vt, built by `build.sh` into an xcframework (`CGhosttyVT`). `VERSION` says how to update it |
 | `MintCore` | Value types all share: `ScreenSnapshot`, `KeyChord`, `CommandRegistry`, `TerminalTheme`, `SSHHosts`, `MintSettings`, `SettingsStore` |
 | `MintTerminal` | `TerminalEngine` (the only code that calls the C engine), `PseudoTerminal`, `ShellLaunch` and the zsh and bash integration scripts |
-| `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `ActionFinder`, `TriggerSet`, `SpokenText`, `Indentation`, `StyleNames` |
+| `MintReader` | What to say, without saying it: `ScreenReader`, `InputLine`, `HighlightTracker`, `CompletionList`, `ReviewCursor`, `ScreenRegion`, `TextTable`, `LinkFinder`, `LineMeter` (spinners and progress bars), `ActionFinder`, `TriggerSet`, `SpokenText`, `Indentation`, `StyleNames` |
 | `MintSpeech` | `Speaker`, `SpeechQueue`, `SoundPlayer`, the two voices, `Announcement` (from Basil) |
 | `MintUI` | `TerminalSession`, `TerminalView`, windows, `BuiltinCommands`, `ListPanel` (every list window), menus, settings |
 | `App/` | `AppDelegate` and the UI test fixture |

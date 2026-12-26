@@ -10,7 +10,7 @@ import MintReader
 /// ask for things (S for the exit status). No other key does anything.
 @MainActor
 public enum BuiltinCommands {
-    public static let menus = ["Shell", "Panes", "Edit", "Review", "Screen", "Speech", "Watch"]
+    public static let menus = ["Shell", "Tabs", "Panes", "Edit", "Review", "Screen", "Speech", "Watch"]
 
     public static func register(in registry: MintCommands) {
         func add(_ id: CommandID, _ title: String, _ menu: String, _ keys: [KeyChord] = [], review: [KeyChord] = [],
@@ -29,6 +29,10 @@ public enum BuiltinCommands {
         add("folder.basil", "Show Folder in Basil", "Shell", [key("b", .command)], review: [key("b")]) { $0.showFolderInBasil() }
         add("window.close", "Close Pane or Tab", "Shell", [key("w", .command)]) { $0.closePane() }
         add("window.closeAll", "Close Tab with All Panes", "Shell", [key("w", [.command, .shift])]) { $0.window?.performClose(nil) }
+
+        // Tabs. macOS has keys for the next and the previous one.
+        for number in 1...8 { add(CommandID(rawValue: "tab.\(number)"), "Tab \(number)", "Tabs", [key("\(number)", .command)]) { $0.goToTab(number) } }
+        add("tab.last", "Last Tab", "Tabs", [key("9", .command)]) { $0.goToTab(nil) }
 
         // Panes
         add("pane.splitRight", "Split to the Right", "Panes", [key("d", .command)]) { $0.split(isRow: true) }

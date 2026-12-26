@@ -63,8 +63,8 @@ struct RegionTests {
     @Test func linesBeingWrittenInAProgramAreReadWhenDone() {
         let r = Reading(columns: 40, rows: 8, "\u{1b}[?1049h\u{1b}[H> run")
         #expect(r.after(.enter, "\r\n10%") == ["10%"])
-        #expect(r.after(nil, "\r20%") == [])
-        #expect(r.after(nil, "\r30%") == [])
+        #expect(r.after(nil, "\r20%") == ["20%"])
+        #expect(r.after(nil, "\rabc") == [])
         #expect(r.after(nil, "\rdone\r\n> ") == ["done", ">"])
         // Return that only moves the cursor answers with the line.
         #expect(r.after(.enter, "\u{1b}[H") == ["> run"])
