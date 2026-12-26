@@ -107,6 +107,28 @@ public struct KeyReplacement: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// A command that Mint types with Return when its key is pressed. The key is in `keyBindings`, as for
+/// every command of Mint.
+public struct SentCommand: Codable, Sendable, Equatable, Identifiable {
+    public var id = UUID()
+    /// Empty: it is called by its text.
+    public var name = ""
+    public var text = ""
+    /// While a program runs, it gets the text; otherwise only an empty prompt does.
+    public var alsoToPrograms = false
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? id
+        name = (try? c.decode(String.self, forKey: .name)) ?? name
+        text = (try? c.decode(String.self, forKey: .text)) ?? text
+        alsoToPrograms = (try? c.decode(Bool.self, forKey: .alsoToPrograms)) ?? alsoToPrograms
+    }
+
+    public var title: String { !name.isEmpty ? name : !text.isEmpty ? text : "New command" }
+}
+
 /// Something to do when a program prints a line that matches.
 public struct Trigger: Codable, Sendable, Equatable, Identifiable {
     public var id = UUID()

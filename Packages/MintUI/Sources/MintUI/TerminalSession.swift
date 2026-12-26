@@ -98,6 +98,14 @@ final class TerminalSession {
     /// `server` is the ssh it ran in, for a command on a server; the folder is then one there.
     private struct Running { var command: String, start: Date, folder: String?, server: pid_t?, plugin: PluginRun? }
     var runningCommand: String? { running?.command }
+    /// What would end with the terminal: the program in front, or a command that the shell itself
+    /// runs, such as a function or a loop.
+    var runningName: String? {
+        guard !hasEnded else { return nil }
+        if let foregroundProgram { return foregroundProgram }
+        guard let line = running?.command.split(whereSeparator: \.isNewline).first else { return running == nil ? nil : "a command" }
+        return line.count > 60 ? line.prefix(60) + "..." : String(line)
+    }
     var isConnected: Bool { connection != nil || isRemoteTmux }
     /// The ssh that runs here, while its server's shell tells of its own commands.
     private var connection: Running?
@@ -914,7 +922,8 @@ final class TerminalSession {
     // MARK: Typing for the user. Each returns what stands in the way, or nil when it was done.
 
     /// Runs a command at the prompt, but only at an empty one: what is there already must not run with it.
-    func run(_ command: String) -> String? {
+    /// `returnsAnyway`: also in shells without marks, where nobody knows whether the prompt is empty.
+    func run(_ command: String, returnsAnyway: Bool = false) -> String? {
         if let problem = insertionProblem(command) { return problem }
         // The prompt of a server's shell is as good as this Mac's.
         if let program = foregroundProgram, !(isOnServer && connection != nil) { return "\(program) is running" }
@@ -922,6 +931,10 @@ final class TerminalSession {
         let line = InputLine(engine.snapshot())
         guard line.isMarked else {
             // Without the shell's marks nobody knows whether something was typed.
+            if returnsAnyway {
+                type(command)
+                return nil
+            }
             paste(command)
             return "Typed, Return runs it"
         }
@@ -929,6 +942,22 @@ final class TerminalSession {
         else { return "The command line is not empty" }
         type(command)
         return nil
+    }
+
+    /// One of the user's own commands, with Return.
+    func send(_ command: SentCommand) -> String? {
+        let text = command.text.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return "This command has no text yet" }
+        if isReadingPassword { return "A password is asked for" }
+        if tmux != nil { return "tmux is running" }
+        // At the prompt of a server ssh is in front, but it is a prompt.
+        let isAtServer = isOnServer && connection != nil
+        if command.alsoToPrograms, running != nil || (foregroundProgram != nil && !isAtServer) {
+            if let problem = insertionProblem(text) { return problem }
+            type(text)
+            return nil
+        }
+        return run(text, returnsAnyway: true)
     }
 
     /// Puts text at the cursor, to go on typing.

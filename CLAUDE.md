@@ -100,7 +100,7 @@ A window has several `TerminalPane`s; `session` and `terminal` of `TerminalWindo
 
 ### Profiles
 
-A window has a `profile` (an ID). Its settings are `MintSettings.applying`, then the rules for programs (`effective(for:)`) in the session. The speaker is one for all, so the window that becomes key applies its voice. `ProfileCommands` keeps the registry in step.
+A window has a `profile` (an ID). Its settings are `MintSettings.applying`, then the rules for programs (`effective(for:)`) in the session. The speaker is one for all, so the window that becomes key applies its voice. `ProfileCommands` keeps the registry in step, as `SentCommands` does for the commands users send with a key (both through `OwnCommands`).
 
 ### Handed over by other apps
 

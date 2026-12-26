@@ -153,40 +153,7 @@ struct KeySettings: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 if let command = model.selected {
-                    Text("Keys for \(command.title)")
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                    let chords = model.chords(command.id)
-                    if chords.isEmpty {
-                        Text("No key")
-                    }
-                    ForEach(chords, id: \.self) { chord in
-                        HStack {
-                            Text(chord.description)
-                                .accessibilityHidden(true)
-                            Button("Remove") { model.remove(chord) }
-                                .accessibilityLabel("Remove \(chord.description)")
-                        }
-                    }
-                    KeyRecorder(title: "Record New Key", label: "Record new key for \(command.title)") { chord in
-                        model.record(chord)
-                    }
-                    .frame(width: 220, height: 24)
-                    Text("Press Record New Key, then the key to use. The next key pressed is recorded, also Tab, Return and Escape.")
-                        .font(.callout)
-                        .foregroundStyle(Color.primary.opacity(0.85))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let chord = model.recorded {
-                        Text(model.recordedDescription)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            Button("Assign \(chord.description)") { model.assignRecorded() }
-                                .disabled(model.chords(command.id).contains(chord))
-                            Button("Cancel") { model.recorded = nil }
-                        }
-                    }
-                    Button("Reset \(command.title) to Default") { model.resetSelected() }
-                        .disabled(!model.hasChangedKeys(command.id))
+                    CommandKeys(model: model, command: command)
                 } else {
                     Text("Choose a command to see and change its keys.")
                         .foregroundStyle(Color.primary.opacity(0.85))
@@ -201,6 +168,51 @@ struct KeySettings: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every key you changed, added or removed goes back to Mint's default.")
+        }
+    }
+}
+
+/// The keys of the chosen command, to remove them and record new ones.
+struct CommandKeys: View {
+    let model: KeysModel
+    let command: MintCommands.Command
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Keys for \(command.title)")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            let chords = model.chords(command.id)
+            if chords.isEmpty {
+                Text("No key")
+            }
+            ForEach(chords, id: \.self) { chord in
+                HStack {
+                    Text(chord.description)
+                        .accessibilityHidden(true)
+                    Button("Remove") { model.remove(chord) }
+                        .accessibilityLabel("Remove \(chord.description)")
+                }
+            }
+            KeyRecorder(title: "Record New Key", label: "Record new key for \(command.title)") { chord in
+                model.record(chord)
+            }
+            .frame(width: 220, height: 24)
+            Text("Press Record New Key, then the key to use. The next key pressed is recorded, also Tab, Return and Escape.")
+                .font(.callout)
+                .foregroundStyle(Color.primary.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+            if let chord = model.recorded {
+                Text(model.recordedDescription)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Assign \(chord.description)") { model.assignRecorded() }
+                        .disabled(model.chords(command.id).contains(chord))
+                    Button("Cancel") { model.recorded = nil }
+                }
+            }
+            Button("Reset \(command.title) to Default") { model.resetSelected() }
+                .disabled(!model.hasChangedKeys(command.id))
         }
     }
 }

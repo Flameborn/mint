@@ -445,10 +445,10 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
         guard panes.count > 1 else { window?.performClose(nil); return }
         let pane = active
         if let tmux, let id = tmuxPane(pane) {
-            guard let program = pane.session.foregroundProgram, let window else { return tmux.session.close(pane: id) }
+            guard let program = pane.session.runningName, let window else { return tmux.session.close(pane: id) }
             return askToClose([program], "Closing the pane ends it, also in tmux.", over: window) { tmux.session.close(pane: id) }
         }
-        guard !pane.session.hasEnded, let program = pane.session.foregroundProgram, let window else { return remove(pane) }
+        guard let program = pane.session.runningName, let window else { return remove(pane) }
         askToClose([program], "Closing the pane ends it.", over: window) { [weak self] in self?.remove(pane) }
     }
 
@@ -720,7 +720,7 @@ public final class TerminalWindowController: NSWindowController, NSWindowDelegat
     }
 
     /// What would end with the window; what runs in tmux goes on.
-    public var runningPrograms: [String] { tmux != nil ? [] : ordered.compactMap { $0.session.hasEnded || $0.session.tmux != nil ? nil : $0.session.foregroundProgram } }
+    public var runningPrograms: [String] { tmux != nil ? [] : ordered.compactMap { $0.session.tmux != nil ? nil : $0.session.runningName } }
 
     private func showTitle() {
         let name = tmux?.window.name ?? (isQuick ? "Quick Terminal" : settings.value.profile(profile)?.title ?? "")

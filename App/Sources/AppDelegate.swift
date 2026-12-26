@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updates: UpdateCoordinator
     private let plugins: PluginCenter
     private let profileCommands: ProfileCommands
+    private let sentCommands: SentCommands
     private static let bundledPlugins = Bundle.main.resourceURL?.appendingPathComponent("Plugins", isDirectory: true)
     private var quick: QuickTerminal?
     private var guide: GuideWindowController?
@@ -32,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BuiltinCommands.register(in: commands)
         profileCommands = ProfileCommands(commands: commands)
         profileCommands.update(settings.value.profiles)
+        sentCommands = SentCommands(commands: commands)
+        sentCommands.update(settings.value.sentCommands)
         commands.keyOverrides = settings.value.keyBindings
         menu = MainMenu(registry: commands)
         updates = UpdateCoordinator(settings: settings, speaker: speaker, current: version)
@@ -208,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySettings() {
         profileCommands.update(settings.value.profiles)
+        sentCommands.update(settings.value.sentCommands)
         speaker.apply(settings.value)
         for window in windows { window.applySettings() }
     }
@@ -279,14 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let running = windows.flatMap(\.runningPrograms)
-        guard !running.isEmpty, fixture == nil else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = running.count == 1 ? "Quit while \(running[0]) is running?" : "Quit while \(running.count) programs are running?"
-        alert.informativeText = "Quitting ends \(running.count == 1 ? "it" : "them: " + running.joined(separator: ", "))."
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        guard fixture == nil else { return .terminateNow }
+        return QuitQuestion.mayQuit(running: windows.flatMap(\.runningPrograms), settings: settings) ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {

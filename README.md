@@ -125,6 +125,7 @@ Anywhere:
 | Cmd+Return, Cmd+Shift+Return | open or go to what is at the review cursor, a menu of all actions |
 | Cmd+K | connect to a server from .ssh/config or Basil, or another (see [Servers](#servers)) |
 | Cmd+Option+P | open a profile |
+| keys of your own | send a command with Return (Settings, Keys, "Keys that send a command of yours") |
 | Cmd+Option+T, Cmd+Option+Shift+T | start or attach tmux here, detach from it (see [tmux](#tmux)) |
 | Cmd+Option+S | the tmux sessions here: open one, make one, end one |
 | Cmd+Option+C | code reading on or off |

@@ -55,6 +55,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - A list in the settings says what a program gets instead of a key, for all programs or one.
 - Password prompts on servers are recognised too.
 - Mint can be controlled with Shortcuts and AppleScript.
+- Cmd+Q asks while a command runs in any tab or pane: Quit, Don't Quit, and a checkbox "Never ask again".
+- Keys can be defined that send a command with Return.
 
 ## Decided by Claude (change if wrong)
 
@@ -128,6 +130,9 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - A plugin never takes a key that something else has, nor a plain key of the shell.
 - The three plugins that come with Mint stay inside the app instead of being copied to the Plugins folder as in Basil; a copy of the user's with the same id takes the place of Mint's, so an update never overwrites changes.
 - Not tried on screen yet: Settings, Plugins, the questions of plugins and the Plugins menu.
+- The question before quitting: Return is Quit, Escape is Don't Quit. "Never ask again" counts with either button; Settings, Terminal turns the question on again. It does not count what runs in tmux, which goes on, nor jobs in the background. Closing a tab or pane still asks always.
+- Keys that send a command (`SentCommands`): each is a command of Mint in the menu My Commands, with its key in the same place as all others. It is sent only at an empty prompt, so it never joins what is typed there; a switch for each command sends it to a running program too. Never at password prompts. Without the shell's marks Mint cannot see whether the prompt is empty, and sends it anyway. A key held down sends once.
+- Not tried on screen yet: the question before quitting and the settings for keys that send a command.
 - Programs may set the clipboard (a setting) but never read it.
 - Tabs are native window tabs. The window closes when its shell ends, unless the shell failed within a second.
 - Version 0.1.0, bundle ID `com.flameborn.mint`, a simple leaf-and-prompt icon.

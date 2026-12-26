@@ -16,9 +16,9 @@ public enum BuiltinCommands {
     public static let helpMenu = "Help"
     /// What works without a terminal in front too; the app does it.
     public static let appCommands: Set<CommandID> = ["window.new", "window.newTab", "window.quick", "app.checkForUpdates", "app.guide"]
-    public static let menus = ["Shell", "Tabs", "Panes", "Edit", "Review", "Screen", "Speech", "Watch", ProfileCommands.menu, PluginCenter.menu]
+    public static let menus = ["Shell", "Tabs", "Panes", "Edit", "Review", "Screen", "Speech", "Watch", SentCommands.menu, ProfileCommands.menu, PluginCenter.menu]
     /// Their commands come and go while Mint runs.
-    static let changingMenus = [ProfileCommands.menu, PluginCenter.menu]
+    static let changingMenus = [SentCommands.menu, ProfileCommands.menu, PluginCenter.menu]
     static func isAppCommand(_ id: CommandID) -> Bool { appCommands.contains(id) || ProfileCommands.profile(id) != nil }
 
     public static func register(in registry: MintCommands) {

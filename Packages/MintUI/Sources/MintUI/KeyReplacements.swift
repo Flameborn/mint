@@ -2,21 +2,27 @@ import MintCore
 import MintSpeech
 import SwiftUI
 
-/// Mint's own keys, and those that programs get in another form.
+/// Mint's own keys, those that send a command of the user, and those that programs get in another form.
 struct KeysPage: View {
     let store: SettingsStore
     let commands: MintCommands
-    @State private var showsReplacements = false
+    private enum Part { case commands, sent, replacements }
+    @State private var part = Part.commands
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Picker("Show", selection: $showsReplacements) {
-                Text("Keys of Mint's commands").tag(false)
-                Text("Keys sent to programs as something else").tag(true)
+            Picker("Show", selection: $part) {
+                Text("Keys of Mint's commands").tag(Part.commands)
+                Text("Keys that send a command of yours").tag(Part.sent)
+                Text("Keys sent to programs as something else").tag(Part.replacements)
             }
             .fixedSize()
             .padding([.top, .horizontal])
-            if showsReplacements { KeyReplacementSettings(store: store, commands: commands) } else { KeySettings(model: KeysModel(registry: commands)).padding() }
+            switch part {
+            case .commands: KeySettings(model: KeysModel(registry: commands)).padding()
+            case .sent: SentCommandSettings(store: store, commands: commands)
+            case .replacements: KeyReplacementSettings(store: store, commands: commands)
+            }
         }
     }
 }

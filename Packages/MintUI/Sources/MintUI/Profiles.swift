@@ -8,25 +8,38 @@ import SwiftUI
 public final class ProfileCommands {
     static let menu = "Profiles"
     private static let prefix = "profile."
-    private let commands: MintCommands
-    private var shown: [Profile] = []
+    private let own: OwnCommands
 
-    public init(commands: MintCommands) { self.commands = commands }
+    public init(commands: MintCommands) { own = OwnCommands(commands) }
 
     /// The profile that a command opens.
     public static func profile(_ id: CommandID) -> UUID? { id.rawValue.hasPrefix(prefix) ? UUID(uuidString: String(id.rawValue.dropFirst(prefix.count))) : nil }
     static func id(_ profile: Profile) -> CommandID { CommandID(rawValue: prefix + profile.id.uuidString) }
 
     public func update(_ profiles: [Profile]) {
-        guard profiles.map(\.id) != shown.map(\.id) || profiles.map(\.title) != shown.map(\.title) else { return }
-        let removed = shown.filter { old in !profiles.contains { $0.id == old.id } }
-        for profile in shown { commands.unregister(Self.id(profile)) }
-        shown = profiles
-        for profile in profiles {
-            commands.register(.init(Self.id(profile), "Open \(profile.title)", menu: Self.menu) { $0.openProfile?(profile.id, $0.window) })
-        }
+        own.update(profiles.map { profile in
+            .init(Self.id(profile), "Open \(profile.title)", menu: Self.menu) { $0.openProfile?(profile.id, $0.window) }
+        })
+    }
+}
+
+/// Commands made from a list in the settings. They come and go with it.
+@MainActor
+final class OwnCommands {
+    private let commands: MintCommands
+    private var shown: [MintCommands.Command] = []
+
+    init(_ commands: MintCommands) { self.commands = commands }
+
+    /// `run` must look up what it needs by the ID: only a new title or order registers again.
+    func update(_ new: [MintCommands.Command]) {
+        guard new.map(\.id) != shown.map(\.id) || new.map(\.title) != shown.map(\.title) else { return }
+        let removed = shown.filter { old in !new.contains { $0.id == old.id } }
+        for command in shown { commands.unregister(command.id) }
+        shown = new
+        for command in new { commands.register(command) }
         // A key taken from another command goes back to it.
-        for profile in removed where commands.hasChangedKeys(Self.id(profile)) { commands.resetKeys(of: Self.id(profile)) }
+        for command in removed where commands.hasChangedKeys(command.id) { commands.resetKeys(of: command.id) }
     }
 }
 

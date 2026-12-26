@@ -151,6 +151,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     /// Text that has less contrast to what is behind it is drawn lighter or darker; 1 leaves all as it is.
     public var minimumContrast = 4.5
     public var launchWindows: LaunchWindows = .new
+    /// When a command runs in any window.
+    public var asksBeforeQuitting = true
     /// ssh takes Mint's shell scripts along, so that commands are told apart on servers too.
     public var setsUpServers = true
     public var optionAsAlt: OptionAsAlt = .left
@@ -173,6 +175,8 @@ public struct MintSettings: Codable, Sendable, Equatable {
     public var programRules: [ProgramRule] = []
     /// What programs get instead of some keys.
     public var keyReplacements: [KeyReplacement] = []
+    /// Commands of the user's own, sent with a key.
+    public var sentCommands: [SentCommand] = []
     public var triggers: [Trigger] = []
     // Profiles
     public var profiles: [Profile] = []
@@ -211,6 +215,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.customThemes, \.customThemes, &s)
         read(.minimumContrast, \.minimumContrast, &s)
         read(.launchWindows, \.launchWindows, &s)
+        read(.asksBeforeQuitting, \.asksBeforeQuitting, &s)
         read(.setsUpServers, \.setsUpServers, &s)
         read(.saysCapitals, \.saysCapitals, &s)
         read(.tracksHighlight, \.tracksHighlight, &s)
@@ -239,6 +244,7 @@ public struct MintSettings: Codable, Sendable, Equatable {
         read(.colorPitch, \.colorPitch, &s)
         read(.programRules, \.programRules, &s)
         read(.keyReplacements, \.keyReplacements, &s)
+        read(.sentCommands, \.sentCommands, &s)
         read(.triggers, \.triggers, &s)
         read(.checksForUpdates, \.checksForUpdates, &s)
         read(.skippedUpdate, \.skippedUpdate, &s)
