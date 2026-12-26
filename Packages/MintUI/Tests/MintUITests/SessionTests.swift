@@ -78,6 +78,20 @@ struct SessionTests {
         }
     }
 
+    @Test func optionAsAltReachesKeyBindings() async throws {
+        var s = MintSettings()
+        s.optionAsAlt = .both
+        try await LiveSession.run(s) { live in
+            live.session.type("bindkey -s '^[e' 'echo al''tkey\\n'; echo bound")
+            try await live.wait("the binding") { live.said.contains("bound") }
+            // Option+E is a dead key in the U.S. layout.
+            live.window.terminal.keyDown(with: try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 0x0E)))
+            try await live.wait("the bound command") { live.said.contains("altkey") }
+        }
+    }
+
     @Test func triggersWorkWhileOutputIsNotRead() async throws {
         var s = MintSettings(), a = Trigger()
         a.pattern = "needle"
