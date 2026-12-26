@@ -223,6 +223,16 @@ struct HighlightTests {
         #expect(ScreenRegion.around(row: 6, column: 3, in: r.engine.snapshot()).rows.count > 1)
     }
 
+    @Test func itemPickedByTypingStandsByItself() {
+        func picked(_ text: String) -> String? { Reading("\u{1b}[?1049h\u{1b}[H" + text).reader.pickedItem }
+        #expect(picked("  one\r\n\u{1b}[44m> two\u{1b}[0m\r\n> t") == "> two")
+        #expect(picked("\u{2502} \u{1b}[44mtwo\u{1b}[0m \u{2502} preview\r\n> t") == "two")
+        // A search match, a line under the cursor, and nothing.
+        #expect(picked("the first \u{1b}[43mline\u{1b}[0m\r\n/line") == nil)
+        #expect(picked("\u{1b}[44mtwo\u{1b}[0m") == nil)
+        #expect(picked("one\r\n> x") == nil)
+    }
+
     @Test func programsThatHideTheCursorAreReadByTheirHighlight() {
         func list(_ chosen: Int, _ hints: String) -> String {
             "\u{1b}[H\u{1b}[J" + (0..<3).map { "\u{2502}" + ($0 == chosen ? "\u{1b}[44m" : "") + "Item \($0)   \u{1b}[0m\u{2502}\r\n" }.joined() + "\u{1b}[10;1H" + hints

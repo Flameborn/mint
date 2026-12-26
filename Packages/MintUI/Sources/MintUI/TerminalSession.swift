@@ -309,6 +309,7 @@ final class TerminalSession {
         updateSecureEntry()
         if Date() < quietUntil { spoken.removeAll { $0.kind == .reply } }
         watchCompletions(&spoken)
+        if typedInList != nil, completionTimer?.isValid != true { announcePicked() }
         watchSuggestion()
         let changedPlaces = readChangedPlaces()
         guard isActive else {
@@ -725,6 +726,23 @@ final class TerminalSession {
         speaker.say(list.items.first(where: \.isSelected).map { SpokenText(settings).line($0.text) } ?? "No match", .keys, interrupting: false)
     }
 
+    /// The list and the cursor before the first letter that was typed since something was read of it.
+    private var typedInList: (item: String?, row: Int, column: Int, time: Date)?
+
+    /// After a pause in typing: the item of a list such as fzf's, when typing moved the choice to
+    /// another one. Long lists take a moment, so later changes of the screen are looked at too.
+    private func announcePicked() {
+        guard let before = typedInList else { return }
+        guard isActive, reader.screen.cursorRow == before.row, Date().timeIntervalSince(before.time) < 3 else {
+            typedInList = nil
+            return
+        }
+        let item = reader.pickedItem
+        guard item != before.item, reader.screen.cursorColumn != before.column else { return }
+        typedInList = nil
+        speaker.say(item.map { SpokenText(settings).line($0) } ?? "No match", .keys, interrupting: false)
+    }
+
     /// "git status, Show the working tree status, 2 of 3".
     private var completionText: String {
         guard let open = completions else { return "" }
@@ -835,6 +853,13 @@ final class TerminalSession {
             tabPressed = kind == .tab
             prepareForInput(kind)
             updateSecureEntry()
+            if settings.tracksHighlight, kind == .character || kind == .backspace, !reader.line.isMarked {
+                let start = typedInList ?? (reader.pickedItem, reader.screen.cursorRow, reader.screen.cursorColumn, Date())
+                typedInList = (start.item, start.row, start.column, Date())
+                schedule { $0.announcePicked() }
+            } else {
+                typedInList = nil
+            }
             // Nothing appears on the screen for a password.
             if kind == .character, settings.keyEcho.speaksCharacters, isReadingPassword { speaker.say("star", .keys) }
         }

@@ -39,6 +39,38 @@ struct RegionTests {
         #expect(r.after(nil, panes(["b", "c", "y", "new"], clock: "12:05")).count == 1)
     }
 
+    /// A shell in the left of two tmux panes, which draws the lines of both.
+    private func tmux(_ left: [String]) -> String {
+        "\u{1b}[H" + (0..<7).map { ($0 < left.count ? left[$0] : "").padding(toLength: 19, withPad: " ", startingAt: 0) + "\u{2502}right \($0)\u{1b}[K\r\n" }.joined()
+            + "[0] zsh\u{1b}[K\u{1b}[\(left.count);\(left.last!.count + 1)H"
+    }
+
+    @Test func commandsInTmuxAreReadInTheirPane() {
+        let r = Reading(columns: 40, rows: 8, "\u{1b}[?1049h" + tmux(["> "]))
+        #expect(r.after(.character, tmux(["> l"])) == ["l"])
+        #expect(r.after(.enter, tmux(["> l", "one", "two", "> "])) == ["one", "two", ">"])
+        // Output that comes later, scrolls, and has the same line twice.
+        #expect(r.after(.character, tmux(["> l", "one", "two", "> x"])) == ["x"])
+        #expect(r.after(.enter, tmux(["> l", "one", "two", "> x", "a"])) == ["a"])
+        #expect(r.after(nil, tmux(["one", "two", "> x", "a", "a", "b", "> "])) == ["a", "b", ">"])
+        // More than a screen.
+        #expect(r.after(.enter, tmux(["4", "5", "6", "7", "8", "9", "> "])) == ["4", "5", "6", "7", "8", "9", ">"])
+        // After another key, what changes by itself stays unread.
+        #expect(r.after(.character, tmux(["4", "5", "6", "7", "8", "9", "> y"])) == ["y"])
+        #expect(r.after(nil, tmux(["5", "6", "7", "8", "9", "> y", "z"])) == [])
+    }
+
+    @Test func linesBeingWrittenInAProgramAreReadWhenDone() {
+        let r = Reading(columns: 40, rows: 8, "\u{1b}[?1049h\u{1b}[H> run")
+        #expect(r.after(.enter, "\r\n10%") == ["10%"])
+        #expect(r.after(nil, "\r20%") == [])
+        #expect(r.after(nil, "\r30%") == [])
+        #expect(r.after(nil, "\rdone\r\n> ") == ["done", ">"])
+        // Return that only moves the cursor answers with the line.
+        #expect(r.after(.enter, "\u{1b}[H") == ["> run"])
+        #expect(r.after(.enter, "\r\n") == ["done"])
+    }
+
     @Test func tables() {
         let e = TerminalEngine(columns: 50, rows: 10, scrollbackLines: 10, version: "t")
         e.process("NAME       STATUS     AGE\r\nweb-1      Running    5d\r\nweb-22     Failed     12h\r\n\r\nnot a table here\r\n")

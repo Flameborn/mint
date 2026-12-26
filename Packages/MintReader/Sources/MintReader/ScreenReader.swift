@@ -67,6 +67,11 @@ public final class ScreenReader {
     private var markBeforeProgram: TextMark?
     /// A full-screen program opened, but has not drawn anything yet.
     private var isOpening = false
+    /// After Return in a full-screen program, until the next key: what is printed there is read, as
+    /// from a shell in tmux.
+    private var readsPrinted = false
+    /// The line at the cursor grew since it was read.
+    private var hasUnreadLine = false
     /// Chosen items that were read, for programs that hide the cursor.
     private var chosenItems: [String] = []
 
@@ -88,7 +93,7 @@ public final class ScreenReader {
     /// Takes the screen as it is now, without reading it.
     private func startOver() {
         screen = snapshot()
-        line = InputLine(screen.limitedToBox(), suggestionStyles: suggestionStyles)
+        line = InputLine(screen.limitedToPart(), suggestionStyles: suggestionStyles)
     }
 
     private func snapshot() -> ScreenSnapshot {
@@ -101,17 +106,24 @@ public final class ScreenReader {
         self.settings = settings
         screen = engine.snapshot()
         firstRow = engine.cursor.row - screen.cursorRow
-        line = InputLine(screen)
+        line = InputLine(screen.limitedToPart())
         readMark = engine.mark(engine.cursor)
     }
 
     public func keyPressed(_ kind: KeyKind, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        readsPrinted = kind == .enter
+        hasUnreadLine = false
         key = (kind, time)
     }
 
     /// The command as it would be with the shell's suggestion accepted; nil without one.
     public var suggestedCommand: String? {
         line.suggestion.isEmpty ? nil : line.text + line.suggestion
+    }
+
+    /// In a program where typing narrows down a list: the item that Return would take.
+    public var pickedItem: String? {
+        line.isMarked || !screen.cursorIsVisible ? nil : HighlightTracker.picked(screen)
     }
 
     /// What is typed so far.
@@ -121,7 +133,7 @@ public final class ScreenReader {
         let now = snapshot()
         let cursor = engine.cursor
         let nowFirst = cursor.row - now.cursorRow
-        var nowLine = InputLine(now.limitedToBox(), suggestionStyles: suggestionStyles)
+        var nowLine = InputLine(now.limitedToPart(), suggestionStyles: suggestionStyles)
         let reply = key.flatMap { time - $0.time <= Self.replyTime ? $0.kind : nil }
         learnSuggestionStyle(now, &nowLine, reply)
         guard now != screen || nowFirst != firstRow else { return [] }
@@ -161,7 +173,9 @@ public final class ScreenReader {
             isOpening = now.rows.allSatisfy(\.isBlank)
             result = settings.speaksOutput ? lines(now.rows, inProgram: true) : []
         } else if now.isAlternate {
-            result = reply.map { answer($0, before, now, beforeLine, nowLine, sameLine: before.cursorRow == now.cursorRow) } ?? []
+            let printed = readsPrinted && region == nil && settings.speaksOutput ? printedLines(before, now) : []
+            result = !printed.isEmpty ? printed
+                : reply.map { answer($0, before, now, beforeLine, nowLine, sameLine: before.cursorRow == now.cursorRow) } ?? []
             if result.isEmpty, region != nil, settings.speaksOutput {
                 // Lines that only moved, because the part scrolled, are not new.
                 var old = Dictionary(before.rows.map { ($0.trimmedText.trimmingCharacters(in: .whitespaces), 1) }, uniquingKeysWith: +)
@@ -280,6 +294,39 @@ public final class ScreenReader {
         return result
     }
 
+    /// What a full-screen program printed at the cursor, line by line like a terminal, also when its
+    /// part of the screen scrolled. Empty when it did something else, such as only move the cursor.
+    private func printedLines(_ before: ScreenSnapshot, _ now: ScreenSnapshot) -> [Spoken] {
+        guard before.cursorIsVisible, now.cursorIsVisible, before.rows.count == now.rows.count else { return [] }
+        let part = now.partAtCursor
+        let shown = part.map { now.limited(to: $0, without: []) } ?? now
+        let old = (part.map { before.limited(to: $0, without: []) } ?? before).rows.map(\.trimmedText), new = shown.rows.map(\.trimmedText)
+        let line = before.cursorRow, end = now.cursorRow
+        // How far it scrolled: what stood above the cursor is still there, further up.
+        let scrolled = (0...line).first { by in by < max(line, 1) && old[by..<line].elementsEqual(new[0..<line - by]) }
+        var start: Int
+        if let scrolled {
+            start = line - scrolled
+            guard end >= start else { return [] }
+            if new[start] == old[line] {
+                // The line was read or typed before, unless it grew since then.
+                if !hasUnreadLine { start += 1 }
+                hasUnreadLine = false
+            } else if end == start, !old[line].isEmpty {
+                // A line that is still being written, or a progress bar: read once it is done.
+                hasUnreadLine = true
+                return []
+            }
+        } else {
+            // More than a screen of it: what is left. Elsewhere the program drew something new.
+            guard end >= line, end >= now.rows.count - 3, line > 0 else { return [] }
+            start = 0
+            hasUnreadLine = false
+        }
+        guard start <= end, scrolled != 0 || (start...end).contains(where: { new[$0] != old[$0] }) else { return [] }
+        return lines(Array(shown.rows[start...end]), inProgram: true)
+    }
+
     private func changedRows(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ beforeFirst: Int, _ nowFirst: Int, onlyAbove: Bool) -> [Spoken] {
         guard settings.speaksOutput else { return [] }
         let old = Dictionary(uniqueKeysWithValues: before.rows.enumerated().map { ($0.offset + beforeFirst, $0.element.trimmedText) })
@@ -312,7 +359,8 @@ public final class ScreenReader {
         if settings.tracksHighlight, hidesCursor || (key != .character && key != .backspace), let item = HighlightTracker.movedTo(before: before, after: now) {
             return say(item)
         }
-        if hidesCursor, before.cursorRow == now.cursorRow, before.cursorColumn == now.cursorColumn {
+        // Moved within its row, a hidden cursor still follows what is typed.
+        if hidesCursor, before.cursorRow != now.cursorRow || before.cursorColumn == now.cursorColumn {
             if settings.tracksHighlight, let item = HighlightTracker.chosen(before: before, after: now, known: chosenItems) { return say(item) }
             return lines(now.rows.indices.filter { !now.rows[$0].isBlank && now.rows[$0].trimmedText != before.rows[safe: $0]?.trimmedText }.map { now.rows[$0] }, inProgram: true)
         }

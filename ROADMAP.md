@@ -38,8 +38,8 @@ The goal: everything a sighted person gets from a modern terminal at a glance, a
 - Parts of split screens: read, follow or silence one
 - Nine marked places, read by key or when they change
 - Colours of lines in words, or by another pitch
-- Checked in tests with vim and less, and in trial sessions with Neovim, fzf and lazygit
-- Still open: checks with htop, tmux and coding agents
+- Checked in tests with vim and less, and in trial sessions with Neovim, fzf, lazygit, htop and tmux
+- Still open: checks with coding agents
 
 ## 0.5: together with Basil (Mint's side begun)
 

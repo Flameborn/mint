@@ -56,17 +56,30 @@ public struct ScreenRegion: Equatable, Sendable {
 }
 
 extension ScreenSnapshot {
-    /// In a full-screen program with the cursor in a box, such as a field in a dialog: only what is
-    /// in the box. The box needs its upper corners, so the cells of a table do not count.
-    func limitedToBox() -> ScreenSnapshot {
-        guard isAlternate, cursorIsVisible else { return self }
-        let box = ScreenRegion.around(row: cursorRow, column: cursorColumn, in: self)
-        guard box.rows.lowerBound > 0, box.columns.lowerBound > 0 else { return self }
-        let edge = rows[box.rows.lowerBound - 1].cells
-        guard ["\u{250C}", "\u{250F}", "\u{2554}", "\u{256D}"].contains(edge[safe: box.columns.lowerBound - 1]?.text),
-              ["\u{2510}", "\u{2513}", "\u{2557}", "\u{256E}"].contains(edge[safe: box.columns.upperBound]?.text) else { return self }
-        return limited(to: box, without: [])
+    /// In a full-screen program: the box the cursor is in, such as a field in a dialog, or the
+    /// columns of its pane when a line from top to bottom splits the screen, as in tmux. The cells of
+    /// a table in a text are neither: a box needs its upper corners, a pane the whole height.
+    var partAtCursor: ScreenRegion? {
+        guard isAlternate, cursorIsVisible else { return nil }
+        let part = ScreenRegion.around(row: cursorRow, column: cursorColumn, in: self)
+        let left = part.columns.lowerBound - 1, right = part.columns.upperBound
+        let width = rows.map(\.cells.count).max() ?? 0
+        if part.rows.lowerBound > 0, left >= 0 {
+            let edge = rows[part.rows.lowerBound - 1].cells
+            if ["\u{250C}", "\u{250F}", "\u{2554}", "\u{256D}"].contains(edge[safe: left]?.text),
+               ["\u{2510}", "\u{2513}", "\u{2557}", "\u{256E}"].contains(edge[safe: right]?.text) { return part }
+        }
+        /// Up to two rows at the bottom are the program's own.
+        func splits(_ column: Int) -> Bool {
+            rows.count > 5 && rows.dropLast(2).allSatisfy { row in
+                row.cells[safe: column]?.text.first.map { $0 == "|" || ("\u{2500}"..."\u{2570}").contains($0) } ?? false
+            }
+        }
+        guard left >= 0 || right < width, left < 0 || splits(left), right >= width || splits(right) else { return nil }
+        return ScreenRegion(rows: 0..<rows.count, columns: part.columns)
     }
+
+    func limitedToPart() -> ScreenSnapshot { partAtCursor.map { limited(to: $0, without: []) } ?? self }
 
     /// The screen with nothing on it but `region`, or without the `silenced` parts.
     func limited(to region: ScreenRegion?, without silenced: [ScreenRegion]) -> ScreenSnapshot {

@@ -66,6 +66,18 @@ public enum HighlightTracker {
         return run.text.contains("    ") && old.text.prefix { $0 != " " } == run.text.prefix { $0 != " " }
     }
 
+    /// The chosen item of a list that is narrowed down by typing somewhere else, as in fzf. It
+    /// stands by itself, unlike a search match or a selection in a text, which has text beside it.
+    static func picked(_ screen: ScreenSnapshot) -> String? {
+        let edges: Set<String> = ["", " ", "|", "\u{2502}", "\u{2503}", "\u{2551}", "\u{2590}"]
+        return runs(screen).filter { run in
+            let cells = screen.rows[run.row].cells
+            let beside = [run.columns.lowerBound - 2, run.columns.lowerBound - 1, run.columns.upperBound, run.columns.upperBound + 1]
+            let isBar = run.columns.count >= cells.count - 1 && (run.row == 0 || run.row == screen.rows.count - 1 || run.text.contains("    "))
+            return run.row != screen.cursorRow && !isBar && beside.allSatisfy { edges.contains(cells[safe: $0]?.text ?? "") }
+        }.min { $0.columns.lowerBound < $1.columns.lowerBound }?.text
+    }
+
     /// For programs that hide the cursor: the chosen item when a key changed more than one, as when
     /// a dialog closes. `known` are items read before, the last one at the end.
     static func chosen(before: ScreenSnapshot, after: ScreenSnapshot, known: [String]) -> String? {

@@ -11,7 +11,7 @@ Not checked yet, because no test can hear it:
 - Speech by ear: Mint's voice, its speed after a key, the suggestion sound
 - VoiceOver: that it stays quiet in the terminal while Mint's voice reads, that its own mode (`VoiceOverVoice`) neither cuts lines nor leaves long pauses, and that `stop()` silences it without a spoken blank
 - The numeric keypad on a real keyboard
-- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. fzf 0.76, Neovim 0.13 and lazygit 0.69 were driven through real sessions on 2026-12-26 (portable builds, not installed) and what was said was checked in text; their patterns are in `ScreenReaderTests`. htop, tmux and coding agents were not tried
+- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. fzf 0.76, Neovim 0.13 and lazygit 0.69 were driven through real sessions on 2026-12-26 (portable builds, not installed) and what was said was checked in text; so were htop 3.5 and tmux 3.8, which are installed now. Their patterns are in `ScreenReaderTests` and `RegionTests`. Coding agents were not tried
 - Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
 - The UI tests since panes were added, `testPanes` among them: macOS asked for a password to allow automation. Panes are checked by package tests with real shells
@@ -40,6 +40,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Basil shows what Mint sends in its active pane, in the current tab.
 - Basil's Start menu runs commands for a terminal in the chosen one: Mint, WezTerm, iTerm2 or Terminal.
 - GitHub blocks `pull_request_target` in public repositories since 2026-12-02, so the Changelog workflow had stopped. The owner chose to do without that event instead of allowing it: `pull_request` checks the description with a token that can only read, and a push to master adds the entries of the pull requests it merged (`scripts/changelog-pr.py --push`). Basil does the same.
+- When typing moves the choice in fzf and the like to another item, it is said after a pause, as with completions.
 
 ## Decided by Claude (change if wrong)
 
@@ -76,7 +77,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Pronunciations match whole words unless told otherwise, and are not applied to letters while typing.
 - A .command or .tool script handed over by another app is run at the first prompt of a new window, as Terminal does. If macOS marked it as downloaded, Mint asks, with Do Not Run as the default. Any other file only opens its folder.
 - Triggers ask each time before they type. Notifications ask for permission when the first is due.
-- In a program without a followed part, what it changes by itself stays unread. In a followed part, lines that only scrolled are not read again.
+- In a program without a followed part, what it changes by itself stays unread, except what it prints after Return. In a followed part, lines that only scrolled are not read again.
 - Option types a symbol where the layout has an ASCII symbol there and no other way to type it with the same key (Hungarian: @, [, ], \\, |, #, and so on), else it is Alt. As Alt it is never reported to the engine as consumed: the engine would then send the plain letter.
 - Keypad keys with Shift that have no command do nothing.
 - Command+E for the exit status; failed commands say theirs by themselves, successful ones do not.
@@ -85,7 +86,9 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Full-screen programs are read when they open and in answer to keys; what they change by themselves (clocks, meters) is not read.
 - When a full-screen program closes, what was printed since it opened is read, with the prompt.
 - Where a program hides the cursor (lazygit), letters count as commands: the chosen item is read, or what changed when no item did. When a dialog closes, the item chosen behind it is read again.
-- With the cursor in a framed box, only the line inside the frame counts, not what is beside the box.
+- With the cursor in a framed box, or in a pane beside others as in tmux, only that part of the line counts. A pane needs a dividing line over the whole height; panes beside each other in only one half of the screen are not told apart yet.
+- After Return in a full-screen program, what it prints at the cursor is read until the next key, so commands in tmux are read as outside it. A line still being written (a progress bar) is read when it is done. Other panes stay unread unless followed.
+- The choice that typing moves in fzf is a highlight that stands by itself in another row than the cursor, so search matches and selections in editors do not count. It is said only when it changed; "No match" when none is left. It uses the pause of the completion list.
 - Tildes that vim, Neovim and less put after the end of a file are left out when a page is read.
 - A background that most of the screen has is the program's theme, not a highlight.
 - Programs may set the clipboard (a setting) but never read it.
@@ -94,5 +97,4 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 
 ## Open questions
 
-- In fzf, typing can move the choice to another item. Mint says only the letter. Should it also say the item, at once or after a pause as with completions?
 - Does secure keyboard entry disturb VoiceOver or other tools? Off by default until it was tried.

@@ -42,3 +42,6 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Neovim: the arrow keys read the line or character you move to, not the status line, and the tildes after the end of a file are not read.
 - Programs that hide the cursor, such as lazygit, read the chosen item after every key. Text fields in boxes read only what you type.
 - Programs with a background colour of their own no longer count as highlighted all over.
+- When typing in fzf moves the choice to another item, that item is read after a short pause, or "No match" when nothing is left.
+- Commands in tmux are read like outside it: their output, also when it comes later or scrolls, and only from the pane you are in. Typing beside another pane no longer repeats the whole line.
+- htop reads the chosen item when its menus open, instead of the whole list of processes.

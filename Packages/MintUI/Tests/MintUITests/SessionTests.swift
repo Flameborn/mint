@@ -294,6 +294,32 @@ struct SessionTests {
         }
     }
 
+    @Test func typingInAPickerReadsTheNewChoice() async throws {
+        try await LiveSession.run { live in
+            // Like fzf: a line to type in, and a list above it with the chosen item in colour.
+            let script = """
+            draw() { printf '\\e[H\\e[J%s\\r\\n> %s' "$2" "$1"; }
+            printf '\\e[?1049h'; draw '' $'\\e[44mapple\\e[0m'
+            read -sk1; draw b $'\\e[44mbanana\\e[0m'
+            read -sk1; draw ba $'\\e[44mbanana\\e[0m'
+            read -sk1; draw bax ''
+            read -sk1; printf '\\e[?1049l'
+            """
+            try Data(script.utf8).write(to: live.home.appendingPathComponent("pick"))
+            live.session.type("zsh -f pick")
+            try await live.wait("the list") { live.said.contains("apple") }
+            @MainActor func key(_ text: String) { live.session.send(TerminalKey(code: .init(rawValue: 0), text: text), kind: .character) }
+            key("b")
+            try await live.wait("the new choice") { live.said.suffix(2) == ["b", "banana"] }
+            key("a")
+            try await live.wait("the letter") { live.said.last == "a" }
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(live.said.last == "a")
+            key("x")
+            try await live.wait("nothing left") { live.said.suffix(2) == ["x", "No match"] }
+        }
+    }
+
     @Test func vimLessAndManByTheirCursor() async throws {
         try await LiveSession.run { live in
             @MainActor func press(_ code: UInt16, _ kind: KeyKind) { live.session.send(TerminalKey(code: TerminalKey.code(macKeyCode: code)), kind: kind) }
