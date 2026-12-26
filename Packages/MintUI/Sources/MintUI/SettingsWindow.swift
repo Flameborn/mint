@@ -13,7 +13,7 @@ public final class SettingsWindowController: NSWindowController {
         func add(_ title: String, _ view: some View) {
             let host = NSHostingController(rootView: view)
             host.title = title
-            host.view.setAccessibilityLabel(title)
+            // No accessibility label: it makes the view a named group to go into before the form's scroll area.
             let item = NSTabViewItem(viewController: host)
             item.label = title
             tabs.addTabViewItem(item)
