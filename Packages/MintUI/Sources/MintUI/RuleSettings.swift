@@ -55,12 +55,10 @@ struct SoundSettingsView: View {
                         Level(title: "A command is long from", value: $store.value.longCommand, range: 5...600, step: 5) { "\(Int($0)) seconds" }
                     }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(event.title)
             }
             Text("The words may hold {command}, {status} and {duration}.").foregroundStyle(Color.primary.opacity(0.85))
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -98,7 +96,7 @@ struct RuleList<Rule: Identifiable & Equatable, Details: View>: View where Rule.
                         if let index = rules.firstIndex(where: { $0.id == rule.id }) { rules[index] = new }
                     }))
                 }
-                .formStyle(.grouped)
+                .settingsForm()
             } else {
                 Text(rules.isEmpty ? "There are none yet." : "Choose one to change it.").foregroundStyle(Color.primary.opacity(0.85))
                 Spacer()

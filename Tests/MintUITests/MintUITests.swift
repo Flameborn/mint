@@ -35,6 +35,11 @@ final class MintUITests: XCTestCase {
         XCTFail("Never showed \(text): \(terminal.value ?? "")")
     }
 
+    /// A category in the sidebar of the settings.
+    @MainActor private func category(_ title: String, in window: XCUIElement) -> XCUIElement {
+        window.tables["Categories"].staticTexts[title].firstMatch
+    }
+
     /// Fails on any audit issue of the window but these: SwiftUI's own pop-up buttons report "Action
     /// is missing" though VoiceOver opens them; and contrast is measured on the screen's pixels, so
     /// what another window covers or a scroll view cuts off fails without reason.
@@ -150,7 +155,7 @@ final class MintUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         let window = app.windows["settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
-        window.radioButtons["Terminal"].firstMatch.click()
+        category("Terminal", in: window).click()
         let popUp = window.popUpButtons.matching(NSPredicate(format: "value BEGINSWITH 'Login shell'")).firstMatch
         XCTAssertTrue(popUp.waitForExistence(timeout: 5))
         popUp.click()
@@ -205,7 +210,7 @@ final class MintUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         let window = app.windows["settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
-        window.radioButtons["Triggers"].firstMatch.click()
+        category("Triggers", in: window).click()
         window.buttons["Add Trigger"].click()
         XCTAssertTrue(window.textFields["Text or pattern"].waitForExistence(timeout: 5), window.debugDescription)
         try audit(window)
@@ -219,9 +224,9 @@ final class MintUITests: XCTestCase {
         let window = app.windows["settings"]
         XCTAssertTrue(window.steppers["Rate"].waitForExistence(timeout: 5), app.debugDescription)
         for tab in ["Voice", "Reading", "Words", "Sounds", "Triggers", "Programs", "Editor", "Look", "Terminal", "Keys"] {
-            let button = app.radioButtons[tab].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 5), tab)
-            button.click()
+            let category = category(tab, in: window)
+            XCTAssertTrue(category.waitForExistence(timeout: 5), tab)
+            category.click()
             try audit(window)
         }
     }

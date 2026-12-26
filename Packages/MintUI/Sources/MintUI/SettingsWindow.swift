@@ -5,20 +5,15 @@ import MintSpeech
 import MintTerminal
 import SwiftUI
 
-/// The settings: tabs of standard controls. Every change applies at once and is saved.
+/// The settings: a sidebar of categories and the standard controls of the chosen one, as in Basil.
+/// Every change applies at once and is saved.
 @MainActor
 public final class SettingsWindowController: NSWindowController {
+    let sidebar: SettingsSidebar
+
     public init(settings: SettingsStore, commands: MintCommands, plugins: PluginManager? = nil, pluginGuide: URL? = nil) {
-        let tabs = NSTabViewController()
-        tabs.tabStyle = .segmentedControlOnTop
-        func add(_ title: String, _ view: some View) {
-            let host = NSHostingController(rootView: view)
-            host.title = title
-            host.view.setAccessibilityLabel(title)
-            let item = NSTabViewItem(viewController: host)
-            item.label = title
-            tabs.addTabViewItem(item)
-        }
+        var pages: [SettingsPage] = []
+        func add(_ title: String, _ view: some View) { pages.append(SettingsPage(title: title, view: AnyView(view))) }
         add("Voice", VoiceSettingsView(store: settings))
         add("Reading", ReadingSettingsView(store: settings))
         add("Words", PronunciationSettingsView(store: settings))
@@ -31,12 +26,32 @@ public final class SettingsWindowController: NSWindowController {
         add("Terminal", TerminalSettingsView(store: settings))
         add("Keys", KeysPage(store: settings, commands: commands))
         if let plugins { add("Plugins", PluginSettingsView(manager: plugins, guide: pluginGuide)) }
-        let window = SettingsNSWindow(contentViewController: tabs)
+
+        let choice = SettingsChoice(pages: pages)
+        sidebar = SettingsSidebar(choice: choice)
+        let split = NSSplitViewController()
+        split.splitView.isVertical = true
+        split.splitView.dividerStyle = .thin
+        // Neither the split view nor the hosting view is a group for VoiceOver: the list and the
+        // chosen page are right in the window.
+        split.splitView.setAccessibilityElement(false)
+        let side = NSSplitViewItem(sidebarWithViewController: sidebar)
+        side.minimumThickness = 160
+        side.maximumThickness = 260
+        side.canCollapse = false
+        side.holdingPriority = .init(260)
+        split.addSplitViewItem(side)
+        split.addSplitViewItem(NSSplitViewItem(viewController: UngroupedHostingController(rootView: ChosenSettings(choice: choice))))
+
+        let window = SettingsNSWindow(contentViewController: split)
         window.title = "Settings"
         window.setAccessibilityIdentifier("settings")
         window.styleMask = [.titled, .closable, .resizable]
-        window.setContentSize(NSSize(width: 760, height: 560))
+        window.contentMinSize = NSSize(width: 860, height: 440)
+        window.setContentSize(NSSize(width: 960, height: 600))
         window.isReleasedWhenClosed = false
+        window.initialFirstResponder = sidebar.table
+        window.autorecalculatesKeyViewLoop = true
         window.center()
         super.init(window: window)
     }
@@ -192,12 +207,10 @@ struct VoiceSettingsView: View {
                     sound(own, sample: Locale(identifier: choice.language).localizedString(forIdentifier: choice.language) ?? name)
                     Button("Remove \(name)") { store.value.languageVoices.removeAll { $0.language == choice.language } }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(name)
             }
             Text("More voices can be added in System Settings, Accessibility, Read and Speak.").foregroundStyle(Color.primary.opacity(0.85))
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -260,7 +273,7 @@ struct ReadingSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -331,7 +344,7 @@ struct TerminalSettingsView: View {
                 Switch("Ask before pasting text that can run commands", $store.value.warnsOnUnsafePaste)
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -355,7 +368,7 @@ struct EditorSettingsView: View {
             Text(verbatim: "For places such as main.c:12 in the output. {file} and {line} are filled in. Other files open in their default app.")
                 .foregroundStyle(Color.primary.opacity(0.85))
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -392,7 +405,7 @@ struct LookSettingsView: View {
                 Switch("Join characters, such as an arrow for ->, if the font can (ligatures)", $store.value.usesLigatures)
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 
     private func picker(_ title: String, _ id: Binding<String>, or standard: TerminalTheme) -> some View {

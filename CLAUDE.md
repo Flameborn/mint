@@ -119,6 +119,7 @@ Everything said is a `SpeechItem` with a `SpeechRole` (output, keys, prompt, mes
 - `TerminalView` is a text area that VoiceOver can explore, but posts no change notifications: Mint decides what is said, and VoiceOver would read over it.
 - No announcement priority interrupts VoiceOver's reading of a focused element. `Announcement.postImmediately` moves the accessibility focus to an element that has the message as its label (`ImmediateSpeechHost`), which does. Medium announcements cut each other off, so `VoiceOverVoice` spaces them by an estimated reading time.
 - Commands are run from `performKeyEquivalent` before the menu sees the key, because VoiceOver reads a menu item's title when its key is pressed.
+- The settings are built as in Basil: `SettingsSidebar` is an AppKit table, which VoiceOver gives the keyboard focus, and neither the split view nor `UngroupedHostingView` is a group, so the page's scroll area is right in the window. Forms use `settingsForm()`, which names it. Never put `.accessibilityElement(children: .contain)` on a `Section`: every row becomes a group. `SettingsWindowTests` read the tree that VoiceOver gets.
 - In settings use `ControlLabel` with an `accessibilityLabel` on the control, so VoiceOver stops once. Use steppers, not sliders (sliders fail the audit).
 
 ### Keys in every app

@@ -37,6 +37,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Folders open in Mint (`open -a Mint folder`), and files dropped or pasted become quoted names.
 - Symbols that a keyboard layout has on Option, such as @ on Option+V, are typed even where Option is Alt.
 - All keys can be changed in Settings, Keys.
+- The categories of the settings are a list at the side: Up and Down change the page at once. VoiceOver finds the page right beside it, without a group to enter first, and each language added under Voice is one group.
 - Keys of your own can send a command with Return: Settings, Keys, "Keys that send a command of yours". The commands are also in the menu My Commands.
 - Quitting while a command runs can be allowed for good: the question has a checkbox "Never ask again", and Settings, Terminal turns it on again. Loops and functions of the shell now count as running too, also when a tab or pane is closed. Escape is Don't Quit.
 - Cmd+S turns the reading of new output on and off and says "Speech on" or "Speech off". It was Cmd+Option+Q.

@@ -201,7 +201,7 @@ struct PluginSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .onAppear { manager.scan() }
     }
 

@@ -59,6 +59,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Previous and next word in the review stay in the line, as characters do.
 - Cmd+S turns the reading of new output on and off, and says only "Speech on" or "Speech off". (Q in the review layer stays, because S is the exit status there.)
 - Keys can be defined that send a command with Return.
+- The settings are as in Basil: a sidebar of categories instead of the row of radio buttons, no group around the page, and one group for each added language, not one for each control.
 
 ## Decided by Claude (change if wrong)
 
@@ -131,6 +132,8 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - Reading waits for a plugin's reading rule at most 0.1 s; one that is late three times in a row is stopped, and that is said. Triggers see lines as they were printed, before reading rules.
 - A plugin never takes a key that something else has, nor a plain key of the shell.
 - The three plugins that come with Mint stay inside the app instead of being copied to the Plugins folder as in Basil; a copy of the user's with the same id takes the place of Mint's, so an update never overwrites changes.
+- The sidebar of the settings draws the chosen category itself, dark blue in light and light blue in dark, because white on the accent colour of macOS has too little contrast. The settings open 960 by 600 points, and at Voice. The groups of Settings, Sounds were wrong in the same way as those of the languages and are repaired too. The scroll area of a page stays, with the name of the page, as in Basil.
+- Not run yet since the sidebar: the UI tests of the settings (`testShellPopUp`, `testTriggerSettings`, `testSettingsPassAccessibilityAudit`), which take over the screen. They were changed for it and compile; the accessibility tree is checked by `SettingsWindowTests`.
 - Not tried on screen yet: Settings, Plugins, the questions of plugins and the Plugins menu.
 - The question before quitting: Return is Quit, Escape is Don't Quit. "Never ask again" counts with either button; Settings, Terminal turns the question on again. It does not count what runs in tmux, which goes on, nor jobs in the background. Closing a tab or pane still asks always.
 - Keys that send a command (`SentCommands`): each is a command of Mint in the menu My Commands, with its key in the same place as all others. It is sent only at an empty prompt, so it never joins what is typed there; a switch for each command sends it to a running program too. Never at password prompts. Without the shell's marks Mint cannot see whether the prompt is empty, and sends it anyway. A key held down sends once.
