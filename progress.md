@@ -11,7 +11,7 @@ Not checked yet, because no test can hear it:
 - Speech by ear: Mint's voice, its speed after a key, the suggestion sound
 - VoiceOver: that it stays quiet in the terminal while Mint's voice reads, that its own mode (`VoiceOverVoice`) neither cuts lines nor leaves long pauses, and that `stop()` silences it without a spoken blank
 - The numeric keypad on a real keyboard
-- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. fzf 0.76, Neovim 0.13 and lazygit 0.69 were driven through real sessions on 2026-12-26 (portable builds, not installed) and what was said was checked in text; so were htop 3.5 and tmux 3.8, which are installed now. Their patterns are in `ScreenReaderTests` and `RegionTests`. Coding agents were not tried
+- Full-screen programs by ear. Tests run vim and less for real; regions are tested with a made-up tmux screen. fzf 0.76, Neovim 0.13 and lazygit 0.69 were driven through real sessions on 2026-12-26 (portable builds, not installed) and what was said was checked in text; so were htop 3.5 and tmux 3.8, which are installed now. Their patterns are in `ScreenReaderTests` and `RegionTests`. Of coding agents, only Claude Code's question about trusting a folder was tried (2.1.358), and the setup of rea-agents 7.2.0, both in real sessions with the speech checked in text
 - Sounds, tones and notifications on a real desktop
 - `scripts/release.sh`
 - The UI tests since panes were added, `testPanes` among them: macOS asked for a password to allow automation. Panes are checked by package tests with real shells
@@ -105,6 +105,9 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - The choice that typing moves in fzf is a highlight that stands by itself in another row than the cursor, so search matches and selections in editors do not count. It is said only when it changed; "No match" when none is left. It uses the pause of the completion list.
 - Tildes that vim, Neovim and less put after the end of a file are left out when a page is read.
 - A background that most of the screen has is the program's theme, not a highlight.
+- Lists that mark the chosen item with a symbol, or leave the others faint (`ChoiceList`: Claude Code, clack, Inquirer): when one appears, "Selected:" and the item follow its text, because symbols are not read. Boxes are said behind the item as "checked" or "not checked", and Space says only the new state. A pointer alone is no list, since prompts begin with the same symbols: another item must stand beside it, or the item left must still be there.
+- When a program that hid the cursor removes its list and writes further up, only words that were not on the screen before are read, then the prompt.
+- Known: after Ctrl+C twice, Claude Code's chosen answer and its hint are read once more before its last message, because it leaves the cursor above them.
 - Cmd+1 to Cmd+8 go to a tab, Cmd+9 to the last, as in browsers. The title is said however the tab was changed, also while VoiceOver runs; a tab without a title says its place ("Tab 2 of 3").
 - Moving a tab does not go around at the ends ("Start", "End"). The new place is said, not the title. In tmux the two windows are swapped, so the order stays after detaching. Not tried on screen yet.
 - "Working" is said once for each command, with the words beside the spinner; later only new words, at most every 2 seconds. The Progress setting "none" turns it off too.

@@ -68,3 +68,6 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Fonts with ligatures can join characters, such as an arrow for "->": Settings, Look. Off at first.
 - Text in many colours is drawn faster.
 - Cmd+Shift+Left and Cmd+Shift+Right move the tab, and Mint says its new place. In tmux the window moves too.
+- Questions with a list, such as Claude Code asking whether you trust a folder, are read with all their answers and the selected one, and the arrow keys read the answer you move to.
+- Installers with lists to choose from, such as the setup of REA, read only the item you move to, also when the list scrolls, and whether it is checked. Space says "checked" or "not checked".
+- When such a list is cancelled with Ctrl+C, the program's last message and the prompt are read, no longer "blank".

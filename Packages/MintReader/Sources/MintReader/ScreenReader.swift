@@ -214,6 +214,7 @@ public final class ScreenReader {
             }
         } else {
             result = readMain(before, now, beforeLine, nowLine, beforeFirst, nowFirst, cursor, mark, reply, time)
+            result += newChoice(before, now, nowLine, beforeFirst, nowFirst, reply, said: result)
         }
         result.removeAll { $0.text.isEmpty && $0.kind != .working }
         // The first thing said answers the key; what follows arrives on its own.
@@ -240,6 +241,22 @@ public final class ScreenReader {
             return changedRows(before, now, beforeFirst, nowFirst, onlyAbove: true)
                 + newText(from: ScreenPosition(row: cursor.row, column: 0), to: cursor)
         }
+        // A program that hid the cursor removed its list, and wrote its last words or its next question
+        // further up. A shell's prompt may stand there already.
+        if reply == nil || reply == .enter || reply == .other, !before.cursorIsVisible, !beforeLine.isMarked, let mark,
+           cursor < mark || (now.cursorIsVisible && mark.row >= nowFirst && isRedrawn(before, now, beforeFirst, nowFirst, above: mark.row)),
+           now.rows[(now.cursorRow + 1)...].allSatisfy(\.isBlank) {
+            let old = before.rows.map(\.trimmedText)
+            let fresh = changedRows(before, now, beforeFirst, nowFirst, onlyAbove: true).filter { line in
+                // What was on the screen before is only drawn again.
+                let words = line.text.trimmingCharacters(in: .alphanumerics.inverted)
+                return !words.isEmpty && !old.contains { $0.contains(words) }
+            } + newText(from: ScreenPosition(row: cursor.row, column: 0), to: cursor)
+            if !fresh.isEmpty { return fresh }
+        }
+        // Before what is new up to the cursor: some programs move it with the chosen item, past
+        // items that were never read as output.
+        if let reply, !nowLine.isMarked, beforeFirst == nowFirst, let said = listAnswer(reply, before, now) { return said }
         if sameLine {
             // A spinner or a bar, also when it is the first a command shows.
             if reply == nil || reply == .enter, !nowLine.isMarked, nowLine.text != beforeLine.text, settings.speaksOutput,
@@ -276,6 +293,30 @@ public final class ScreenReader {
             return answer(reply, before, now, beforeLine, nowLine, sameLine: false)
         }
         return nowLine.isMarked ? [] : changedRows(before, now, beforeFirst, nowFirst, onlyAbove: false)
+    }
+
+    /// Whether text above a row of the terminal is no longer what it was.
+    private func isRedrawn(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ beforeFirst: Int, _ nowFirst: Int, above end: Int) -> Bool {
+        before.rows.enumerated().contains { index, row in
+            guard index + beforeFirst < end, !row.isBlank, let new = now.rows[safe: index + beforeFirst - nowFirst] else { return false }
+            return new.trimmedText != row.trimmedText
+        }
+    }
+
+    /// A question with a list appeared: its items below the cursor, and which one is chosen, since
+    /// only a symbol or a colour shows it.
+    private func newChoice(_ before: ScreenSnapshot, _ now: ScreenSnapshot, _ nowLine: InputLine, _ beforeFirst: Int, _ nowFirst: Int,
+                           _ reply: KeyKind?, said: [Spoken]) -> [Spoken] {
+        guard settings.speaksOutput, settings.tracksHighlight, !nowLine.isMarked, let choice = ChoiceList.chosen(now) else { return [] }
+        let old = ChoiceList.chosen(before)
+        guard old == nil || (reply == .enter && old != choice) else { return [] }
+        var result: [Spoken] = []
+        if choice.hasPointer {
+            let known = Dictionary(uniqueKeysWithValues: before.rows.enumerated().map { ($0.offset + beforeFirst, $0.element.trimmedText) })
+            result = lines(now.rows.indices.filter { $0 >= now.cursorRow && known[$0 + nowFirst] != now.rows[$0].trimmedText }.map { now.rows[$0] })
+                .filter { line in !said.contains { $0.text == line.text } }
+        }
+        return result + [Spoken("Selected: \(choice.spoken)", .message)]
     }
 
     // MARK: Output
@@ -399,6 +440,15 @@ public final class ScreenReader {
 
     // MARK: Answers to keys
 
+    /// The item a key moved to or checked in a list that marks it with a symbol; nil elsewhere.
+    private func listAnswer(_ key: KeyKind, _ before: ScreenSnapshot, _ now: ScreenSnapshot) -> [Spoken]? {
+        guard settings.tracksHighlight, key != .enter else { return nil }
+        if let state = ChoiceList.toggled(before: before, after: now) { return [Spoken(state, .reply)] }
+        // Letters move too in some lists, but only where nothing is typed.
+        guard !now.cursorIsVisible || (key != .character && key != .backspace) else { return nil }
+        return ChoiceList.movedTo(before: before, after: now).map { [Spoken($0.spoken, .reply)] }
+    }
+
     private func answer(_ key: KeyKind, _ before: ScreenSnapshot, _ now: ScreenSnapshot,
                         _ old: InputLine, _ new: InputLine, sameLine: Bool) -> [Spoken] {
         // Where a program hides the cursor, letters are commands, and only the highlight shows
@@ -411,6 +461,7 @@ public final class ScreenReader {
         if settings.tracksHighlight, hidesCursor || (key != .character && key != .backspace), let item = HighlightTracker.movedTo(before: before, after: now) {
             return say(item)
         }
+        if !new.isMarked, let said = listAnswer(key, before, now) { return said }
         // Moved within its row, a hidden cursor still follows what is typed.
         if hidesCursor, before.cursorRow != now.cursorRow || before.cursorColumn == now.cursorColumn {
             if settings.tracksHighlight, let item = HighlightTracker.chosen(before: before, after: now, known: chosenItems) { return say(item) }
