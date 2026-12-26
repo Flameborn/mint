@@ -19,7 +19,7 @@ Not checked yet, because no test can hear it:
 
 To watch: on 2026-12-24 the audit in `testListsOfLinksAndCommands` reported "Parent/Child mismatch" once; five runs after it passed. The cause is not known.
 
-Also to watch: on 2026-12-26 `otherTabsAndLongCommandsAreToldElsewhere` waited in vain for the end of its command once; three runs of all tests after it passed. The cause is not known.
+Also to watch: when all tests of MintUI run together, `spinnersSayWorkingOnceAndBarsTheirSteps`, `otherTabsAndLongCommandsAreToldElsewhere` and `watchesAndHistory` fail now and then (2026-12-26: 3 of 4 runs of commit 427103c). The first gets "added 5" before "Working", the others never hear that their command ended. The first passes by itself. The cause is not known.
 
 Tests of whole sessions run side by side, so a program that prints on a clock can be ahead of what Mint has read. Let it wait for the test instead, as `progressIsToldInSteps` does with files.
 
@@ -73,6 +73,7 @@ Tests of whole sessions run side by side, so a program that prints on a clock ca
 - The kept column: moving by line and by page keeps it. Until a move within a line (word, character, start, end, table cell, a match of the search) it is the start of the line, not the column of the program's cursor. On a line that ends before it the cursor stands behind the text, and a word or character there is blank, because the last word would belong to another column; left goes to the last character. Top, bottom, commands, errors and marks begin at the start of the line again.
 - Punctuation (Cmd+Option+U, U in the review layer) is one switch for all windows and is kept. Off wins over profiles, rules for programs and code reading, which then tells only the indentation. On brings back the level chosen before, or "some" if that was "none".
 - With punctuation off, and at the level "none", Mint takes the symbols out itself, because the voices of macOS say some of them (">", "="). Full stops, commas, quotes, brackets and the like still go to the voice, for its pauses. Check marks and crosses are still said, since they tell what passed. Minus and percent signs are left out too. Words of the user's own for symbols are still said.
+- "<" never reaches a voice of macOS (`SystemVoice.withoutTags`): before a word it is a pause, by itself "less". Tried on macOS 27.3: WinTalker drops what follows it, up to the whole rest; Kate, Samantha, Alex, Eloquence, FlexVoice, Orpheus and Profivox do not. TDSR writes "&lt;" instead, which these other voices read aloud. macOS 26, where TDSR met this, is older than what Mint needs.
 - Single characters are named also with punctuation off, and so is what a key asked for when it has nothing but symbols: "blank" would be wrong.
 - Typing scrolls down, but not while the review layer is on.
 - Tables: up to three lines above a table that do not name its columns (the month of `cal`, or a command line without marks) are titles: half of their words stand over several columns, or half of the columns have no word. A title is read whole, as one cell: left and right say Start and End there. This needs at least three lines below the titles, since fewer have common gaps by chance.

@@ -1,6 +1,6 @@
 import AVFoundation
 import MintCore
-import MintSpeech
+@testable import MintSpeech
 import Testing
 
 /// The macOS voice itself, at volume 0: the queue only goes on when it reports the end of a text.
@@ -22,5 +22,13 @@ struct SystemVoiceTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(ends == 1)
         #expect(!SystemVoice.languages().isEmpty)
+    }
+
+    @Test func noVoiceGetsWhatItCouldTakeForATag() {
+        #expect(SystemVoice.withoutTags("one <foo> two") == "one  foo> two")
+        #expect(SystemVoice.withoutTags("<speak>one") == " speak>one")
+        #expect(SystemVoice.withoutTags("a < b") == "a  less  b")
+        #expect(SystemVoice.withoutTags("<") == " less ")
+        #expect(SystemVoice.withoutTags("a & b > c &lt;") == "a & b > c &lt;")
     }
 }

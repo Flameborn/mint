@@ -35,7 +35,7 @@ public final class SystemVoice: NSObject, Voice {
 
     public func say(_ item: SpeechItem) {
         let (voice, settings) = voice(for: item)
-        let utterance = AVSpeechUtterance(string: item.text)
+        let utterance = AVSpeechUtterance(string: Self.withoutTags(item.text))
         utterance.voice = voice
         let range = AVSpeechUtteranceMinimumSpeechRate...AVSpeechUtteranceMaximumSpeechRate
         utterance.rate = Float(settings.rate).clamped(to: range)
@@ -43,6 +43,20 @@ public final class SystemVoice: NSObject, Voice {
         utterance.volume = Float(settings.volume)
         current = utterance
         synthesizer.speak(utterance)
+    }
+
+    /// Some voices take "<" in plain text for the start of an SSML tag and drop what follows, up to the
+    /// whole rest. "&lt;" is no way out: other voices then read it letter by letter.
+    static func withoutTags(_ text: String) -> String {
+        guard text.contains("<") else { return text }
+        var result = ""
+        for index in text.indices {
+            guard text[index] == "<" else { result.append(text[index]); continue }
+            let next = text.index(after: index)
+            // By itself it is a sign to be said, before a word a bracket.
+            result += next == text.endIndex || text[next].isWhitespace ? " less " : " "
+        }
+        return result
     }
 
     /// The voice for a text, with its rate, pitch and volume.
