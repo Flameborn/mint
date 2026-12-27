@@ -288,6 +288,17 @@ struct HighlightTests {
         #expect(r.after(.other, dialog("Providers", ["One", "Two"], 0)) == ["Providers", "Search", "Selected: One"])
     }
 
+    @Test func itemInUseIsToldInWords() {
+        let models = ["\u{25AA} Pickle", "Flash"]
+        let r = Reading(columns: 70, rows: 16, "\u{1b}[?1049h\u{1b}[48;2;3;3;3m\u{1b}[2J\u{1b}[7;5H/models")
+        #expect(r.after(.enter, dialog("Models", models, 0)) == ["Models", "Search", "Selected: Pickle, current"])
+        #expect(r.after(.down, dialog("Models", models, 1)) == ["Flash"])
+        #expect(r.after(.up, dialog("Models", models, 0)) == ["Pickle, current"])
+        #expect(r.reader.pickedItem == "Pickle, current")
+        // Outside a panel the square can mean anything.
+        #expect(Reading("\u{1b}[?1049h\u{1b}[H\u{1b}[44m\u{25AA} two\u{1b}[0m\r\n> t").reader.pickedItem == "\u{25AA} two")
+    }
+
     @Test func panelsNeedAnItemAndMoreRowsThanIt() {
         func panels(_ text: String) -> [Panel] {
             let screen = Reading("\u{1b}[?1049h\u{1b}[H" + text).engine.snapshot()

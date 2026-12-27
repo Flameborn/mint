@@ -9,6 +9,13 @@ public enum HighlightTracker {
         var row: Int
         var columns: Range<Int>
         var text: String
+        var isInPanel = false
+
+        /// The item with its mark in words: opencode puts a small square before the one in use.
+        var spoken: String {
+            let mark = "\u{25AA} "
+            return isInPanel && text.hasPrefix(mark) ? text.dropFirst(mark.count).trimmingCharacters(in: .whitespaces) + ", current" : text
+        }
     }
 
     /// `start`: the first row that can hold an item. Rows above it are left out.
@@ -48,7 +55,7 @@ public enum HighlightTracker {
                 func end(_ column: Int) {
                     guard let from = start else { return }
                     let text = row.text(from: from, to: column).trimmingCharacters(in: .whitespaces)
-                    if !text.isEmpty { result.append(Run(row: index, columns: from..<column, text: text)) }
+                    if !text.isEmpty { result.append(Run(row: index, columns: from..<column, text: text, isInPanel: place != nil)) }
                     start = nil
                 }
                 for column in row.cells.indices {
@@ -85,7 +92,7 @@ public enum HighlightTracker {
             let isBar = run.columns.count >= after.rows[run.row].cells.count - 1
             return !(isBar && (run.row == after.rows.count - 1 || run.row == 0))
         }
-        return items.count == 1 ? items[0].text : nil
+        return items.count == 1 ? items[0].spoken : nil
     }
 
     /// A bar over the whole width that stayed in its row while the cursor went elsewhere, or that
@@ -109,7 +116,7 @@ public enum HighlightTracker {
                 .filter { panel?.contains($0) ?? true }
             let isBar = run.columns.count >= cells.count - 1 && (run.row == 0 || run.row == screen.rows.count - 1 || run.text.contains("    "))
             return run.row != screen.cursorRow && !isBar && beside.allSatisfy { edges.contains(cells[safe: $0]?.text ?? "") }
-        }.min { $0.columns.lowerBound < $1.columns.lowerBound }?.text
+        }.min { $0.columns.lowerBound < $1.columns.lowerBound }?.spoken
     }
 
     /// For programs that hide the cursor: the chosen item when a key changed more than one, as when
@@ -123,16 +130,16 @@ public enum HighlightTracker {
             return !isBar && !old.contains { $0 == run || ($0.row == run.row && $0.columns.count > run.columns.count && $0.text.contains(run.text)) }
         }
         // A dialog closed beside the item that was chosen all along.
-        if new.isEmpty, old.contains(where: { !now.contains($0) }) { return known.last { item in now.contains { $0.text == item } } }
-        return known.last { item in new.contains { $0.text == item } } ?? new.first?.text
+        if new.isEmpty, old.contains(where: { !now.contains($0) }) { return known.last { item in now.contains { $0.spoken == item } } }
+        return known.last { item in new.contains { $0.spoken == item } } ?? new.first?.spoken
     }
 
     /// An item over several rows is read whole; of separate ones, the first.
     private static func joined(_ runs: [Run]) -> String {
-        var text = runs[0].text, last = runs[0]
+        var text = runs[0].spoken, last = runs[0]
         for run in runs.dropFirst() {
             guard run.row == last.row || (run.row == last.row + 1 && run.columns.lowerBound == runs[0].columns.lowerBound) else { break }
-            text += " " + run.text
+            text += " " + run.spoken
             last = run
         }
         return text

@@ -67,6 +67,7 @@ To confirm by the owner: speech sometimes stopped after much use of the review c
 - Cursor tracking can be turned on and off, as in TDSR. On, the review cursor goes to the line of the cursor and follows it; off, it moves freely, also while new text is printed.
 - Punctuation can be turned on and off, as in TDSR. Off, symbols such as "greater" are not spoken.
 - The settings are as in Basil: a sidebar of categories instead of the row of radio buttons, no group around the page, and one group for each added language, not one for each control.
+- In opencode's lists, "current" is said after the item in use, which only a small square marks.
 
 ## Decided by Claude (change if wrong)
 
@@ -126,7 +127,8 @@ To confirm by the owner: speech sometimes stopped after much use of the review c
 - Tildes that vim, Neovim and less put after the end of a file are left out when a page is read.
 - A background that most of the screen has is the program's theme, not a highlight.
 - An area with its own background that holds an item in yet another one is a panel (`Panel`), as the dialogs of opencode: its background is no highlight, and while the cursor is in it, only its items and its part of the line count. A panel needs three rows of its own, more than the item has. When a key other than typing opens one with a chosen item, or puts another in its place, what stands above the field is read, then the field and "Selected:" with the item.
-- opencode 2.5.1 was recorded in tmux on 2026-12-27 (models, integrations, command palette, slash commands; 80, 100 and 200 columns, its default dark theme) and replayed through `ScreenReader`, with the speech checked in text. Not tried: by ear in Mint itself, other themes, and dialogs over a running conversation. Known: its dot before the model in use is not told in words, and a dialog without a list (the API key) is no panel.
+- The small square (U+25AA) means "current" only before an item in a panel; elsewhere it can mean anything.
+- opencode 2.5.1 was recorded in tmux on 2026-12-27 (models, integrations, command palette, slash commands; 80, 100 and 200 columns, its default dark theme) and replayed through `ScreenReader`, with the speech checked in text. Not tried: by ear in Mint itself, other themes, and dialogs over a running conversation. Known: a dialog without a list (the API key) is no panel.
 - Lists that mark the chosen item with a symbol, or leave the others faint (`ChoiceList`: Claude Code, clack, Inquirer): when one appears, "Selected:" and the item follow its text, because symbols are not read. Boxes are said behind the item as "checked" or "not checked", and Space says only the new state. A pointer alone is no list, since prompts begin with the same symbols: another item must stand beside it, or the item left must still be there.
 - When a program that hid the cursor removes its list and writes further up, only words that were not on the screen before are read, then the prompt.
 - Known: after Ctrl+C twice, Claude Code's chosen answer and its hint are read once more before its last message, because it leaves the cursor above them.
