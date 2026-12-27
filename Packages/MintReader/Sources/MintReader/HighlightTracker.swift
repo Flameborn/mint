@@ -19,34 +19,64 @@ public enum HighlightTracker {
 
     // MARK: Inverse or coloured background
 
-    static func runs(_ screen: ScreenSnapshot) -> [Run] {
-        var result: [Run] = []
-        let plain = screen.plainBackground
-        for (index, row) in screen.rows.enumerated() {
-            var start: Int?
-            for column in 0...row.cells.count {
-                let on = column < row.cells.count && row.cells[column].style.isHighlighted(on: plain)
-                if on, start == nil { start = column }
-                if !on, let from = start {
+    /// Which cells are highlighted: on the screen's background, or on that of the panel they are in.
+    private struct Lights {
+        let screen: ScreenSnapshot
+        let plain: ScreenColor
+        let panels: [Panel]
+
+        init(_ screen: ScreenSnapshot) {
+            self.screen = screen
+            plain = screen.plainBackground
+            panels = Panel.all(in: screen, plain: plain)
+        }
+
+        func panel(_ row: Int, _ column: Int) -> Panel? { panels.isEmpty ? nil : Panel.around(row: row, column: column, in: panels) }
+
+        func isLit(_ row: Int, _ column: Int) -> Bool {
+            guard let style = screen.rows[safe: row]?.cells[safe: column]?.style, style.isHighlighted(on: plain) else { return false }
+            return panel(row, column)?.ground != Panel.Ground(style)
+        }
+
+        /// The panel the cursor is in: while a dialog is open, what is behind it is no item.
+        var current: Panel? { screen.cursorIsVisible ? panel(screen.cursorRow, screen.cursorColumn) : nil }
+
+        var runs: [Run] {
+            var result: [Run] = []
+            for (index, row) in screen.rows.enumerated() {
+                var start: Int?, place: Panel?
+                func end(_ column: Int) {
+                    guard let from = start else { return }
                     let text = row.text(from: from, to: column).trimmingCharacters(in: .whitespaces)
                     if !text.isEmpty { result.append(Run(row: index, columns: from..<column, text: text)) }
                     start = nil
                 }
+                for column in row.cells.indices {
+                    guard isLit(index, column) else { end(column); continue }
+                    let here = panel(index, column)
+                    // What stands beside a panel is not part of its item.
+                    if start != nil, here != place { end(column) }
+                    if start == nil { (start, place) = (column, here) }
+                }
+                end(row.cells.count)
             }
+            guard let current else { return result }
+            return result.filter { current.region.contains(row: $0.row, column: $0.columns.lowerBound) }
         }
-        return result
     }
 
+    static func runs(_ screen: ScreenSnapshot) -> [Run] { Lights(screen).runs }
+
     private static func byBackground(_ before: ScreenSnapshot, _ after: ScreenSnapshot, from start: Int) -> String? {
-        let old = runs(before)
+        let lights = Lights(before)
+        let old = lights.runs
         let new = runs(after).filter { $0.row >= start && !old.contains($0) && !isStatusLine($0, before, after) }
         guard !new.isEmpty else { return nil }
         // Best: the text was there already and only now got its highlight.
-        let plain = before.plainBackground
         let lit = new.filter { run in
             let was = before.rows[run.row]
-            let wasLit = run.columns.contains { $0 < was.cells.count && was.cells[$0].style.isHighlighted(on: plain) }
-            return !wasLit && was.text(from: run.columns.lowerBound, to: run.columns.upperBound).trimmingCharacters(in: .whitespaces) == run.text
+            return !run.columns.contains { lights.isLit(run.row, $0) }
+                && was.text(from: run.columns.lowerBound, to: run.columns.upperBound).trimmingCharacters(in: .whitespaces) == run.text
         }
         if !lit.isEmpty { return joined(lit) }
         // The list scrolled under a highlight that stayed in place, or appeared with one. Bars over
@@ -71,9 +101,12 @@ public enum HighlightTracker {
     /// stands by itself, unlike a search match or a selection in a text, which has text beside it.
     static func picked(_ screen: ScreenSnapshot) -> String? {
         let edges: Set<String> = ["", " ", "|", "\u{2502}", "\u{2503}", "\u{2551}", "\u{2590}"]
-        return runs(screen).filter { run in
+        let lights = Lights(screen)
+        return lights.runs.filter { run in
             let cells = screen.rows[run.row].cells
+            let panel = lights.panel(run.row, run.columns.lowerBound)?.region.columns
             let beside = [run.columns.lowerBound - 2, run.columns.lowerBound - 1, run.columns.upperBound, run.columns.upperBound + 1]
+                .filter { panel?.contains($0) ?? true }
             let isBar = run.columns.count >= cells.count - 1 && (run.row == 0 || run.row == screen.rows.count - 1 || run.text.contains("    "))
             return run.row != screen.cursorRow && !isBar && beside.allSatisfy { edges.contains(cells[safe: $0]?.text ?? "") }
         }.min { $0.columns.lowerBound < $1.columns.lowerBound }?.text

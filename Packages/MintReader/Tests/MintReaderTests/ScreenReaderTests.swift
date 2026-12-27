@@ -254,6 +254,53 @@ struct HighlightTests {
         #expect(ScreenRegion.around(row: 6, column: 3, in: r.engine.snapshot()).rows.count > 1)
     }
 
+    /// A dialog as opencode draws it: a background of its own over a prompt box with another, the
+    /// cursor in its field, and details of the chosen item below the list.
+    private func dialog(_ title: String, _ items: [String], _ chosen: Int, field: String = "") -> String {
+        func at(_ row: Int, _ column: Int) -> String { "\u{1b}[\(row);\(column)H" }
+        func wide(_ text: String, _ width: Int) -> String { text.padding(toLength: width, withPad: " ", startingAt: 0) }
+        let page = "\u{1b}[48;2;3;3;3m", box = "\u{1b}[48;2;13;13;13m", panel = "\u{1b}[48;2;20;20;20m", bar = "\u{1b}[48;2;35;52;75m"
+        var result = page + (1...16).map { at($0, 1) + wide("", 70) }.joined()
+        for (row, text) in ["", "  Ask", "", "  Build", ""].enumerated() { result += at(row + 6, 2) + page + "\u{2503}" + box + wide(text, 60) }
+        let lines = [title, "", field.isEmpty ? "Search" : field, ""] + items + ["", "Details \(chosen)", ""]
+        for (row, text) in lines.enumerated() {
+            let isChosen = row == chosen + 4
+            result += at(row + 3, 9) + panel + (isChosen ? "\u{2503}" + bar : " ") + wide("   " + text, 39)
+        }
+        return result + page + at(5, 13 + field.count)
+    }
+
+    @Test func dialogsWithTheirOwnBackgroundAreReadByTheirItems() {
+        let models = ["Pickle", "Flash", "Savant"]
+        let r = Reading(columns: 70, rows: 16, "\u{1b}[?1049h\u{1b}[48;2;3;3;3m\u{1b}[2J\u{1b}[7;5H/models")
+        #expect(r.after(.enter, dialog("Models", models, 0)) == ["Models", "Search", "Selected: Pickle"])
+        #expect(r.after(.down, dialog("Models", models, 1)) == ["Flash"])
+        #expect(r.after(.down, dialog("Models", models, 2)) == ["Savant"])
+        #expect(r.after(.up, dialog("Models", models, 1)) == ["Flash"])
+        // The list scrolled under the bar.
+        #expect(r.after(.down, dialog("Models", ["Flash", "Savant", "Alpha"], 1)) == ["Savant"])
+        // Typing says what was typed; the item is told after a pause.
+        #expect(r.after(.character, dialog("Models", ["Pickle", "Alpha"], 0, field: "a")) == ["a"])
+        #expect(r.reader.pickedItem == "Pickle")
+        #expect(r.after(.down, dialog("Models", ["Pickle", "Alpha"], 1, field: "a")) == ["Alpha"])
+        #expect(r.reader.pickedItem == "Alpha")
+        // Another dialog in its place.
+        #expect(r.after(.other, dialog("Providers", ["One", "Two"], 0)) == ["Providers", "Search", "Selected: One"])
+    }
+
+    @Test func panelsNeedAnItemAndMoreRowsThanIt() {
+        func panels(_ text: String) -> [Panel] {
+            let screen = Reading("\u{1b}[?1049h\u{1b}[H" + text).engine.snapshot()
+            return Panel.all(in: screen, plain: screen.plainBackground)
+        }
+        let row = "\u{1b}[42m        \u{1b}[0m\r\n", item = "\u{1b}[44mitem    \u{1b}[0m\r\n"
+        #expect(panels(row + item + row + row).map(\.region) == [ScreenRegion(rows: 0..<4, columns: 0..<8)])
+        #expect(panels(row + row + row).isEmpty)
+        #expect(panels(row + item).isEmpty)
+        // A search match in a selection.
+        #expect(panels(row + "\u{1b}[42mab\u{1b}[44mc\u{1b}[42mdefgh\u{1b}[0m\r\n" + row + row).isEmpty)
+    }
+
     @Test func itemPickedByTypingStandsByItself() {
         func picked(_ text: String) -> String? { Reading("\u{1b}[?1049h\u{1b}[H" + text).reader.pickedItem }
         #expect(picked("  one\r\n\u{1b}[44m> two\u{1b}[0m\r\n> t") == "> two")

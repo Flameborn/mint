@@ -200,8 +200,9 @@ public final class ScreenReader {
             isOpening = now.rows.allSatisfy(\.isBlank)
             result = settings.speaksOutput ? lines(now.rows, inProgram: true) : []
         } else if now.isAlternate {
-            let printed = readsPrinted && region == nil && settings.speaksOutput ? printedLines(before, now) : []
-            result = !printed.isEmpty ? printed
+            let dialog = region != nil || reply == nil || reply == .character || reply == .backspace ? [] : openedDialog(before, now)
+            let printed = dialog.isEmpty && readsPrinted && region == nil && settings.speaksOutput ? printedLines(before, now) : []
+            result = !dialog.isEmpty ? dialog : !printed.isEmpty ? printed
                 : reply.map { answer($0, before, now, beforeLine, nowLine, sameLine: before.cursorRow == now.cursorRow) } ?? []
             if result.isEmpty, region != nil, settings.speaksOutput {
                 // Lines that only moved, because the part scrolled, are not new.
@@ -317,6 +318,18 @@ public final class ScreenReader {
                 .filter { line in !said.contains { $0.text == line.text } }
         }
         return result + [Spoken("Selected: \(choice.spoken)", .message)]
+    }
+
+    /// A key opened a dialog with a field and a list, or another in its place: what stands above the
+    /// field, the field, and the chosen item, which only a colour shows.
+    private func openedDialog(_ before: ScreenSnapshot, _ now: ScreenSnapshot) -> [Spoken] {
+        guard settings.speaksOutput, settings.tracksHighlight, let panel = now.panelAtCursor?.region,
+              panel.columns.count < now.rows[now.cursorRow].cells.count, let item = HighlightTracker.picked(now) else { return [] }
+        func title(_ screen: ScreenSnapshot, _ region: ScreenRegion) -> String? { region.text(screen).first { !$0.isEmpty } }
+        // The same dialog can be higher or lower when its list gets shorter.
+        if let old = before.panelAtCursor?.region, title(before, old) == title(now, panel) { return [] }
+        let shown = now.limited(to: panel, without: [])
+        return lines(Array(shown.rows[panel.rows.lowerBound...now.cursorRow]), inProgram: true) + [Spoken("Selected: \(item)", .message)]
     }
 
     // MARK: Output

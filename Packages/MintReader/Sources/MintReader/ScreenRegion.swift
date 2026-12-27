@@ -56,7 +56,8 @@ public struct ScreenRegion: Equatable, Sendable {
 }
 
 extension ScreenSnapshot {
-    /// In a full-screen program: the box the cursor is in, such as a field in a dialog, or the
+    /// In a full-screen program: the box the cursor is in, such as a field in a dialog, a dialog that
+    /// only its background sets off, or the
     /// columns of its pane when a line from top to bottom splits the screen, as in tmux. The cells of
     /// a table in a text are neither: a box needs its upper corners, a pane the whole height.
     var partAtCursor: ScreenRegion? {
@@ -69,6 +70,7 @@ extension ScreenSnapshot {
             if ["\u{250C}", "\u{250F}", "\u{2554}", "\u{256D}"].contains(edge[safe: left]?.text),
                ["\u{2510}", "\u{2513}", "\u{2557}", "\u{256E}"].contains(edge[safe: right]?.text) { return part }
         }
+        if let panel = panelAtCursor?.region, panel.columns.count < width { return panel }
         /// Up to two rows at the bottom are the program's own.
         func splits(_ column: Int) -> Bool {
             rows.count > 5 && rows.dropLast(2).allSatisfy { row in
