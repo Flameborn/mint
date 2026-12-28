@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-28
+
 - The first version of Mint: a terminal that speaks. It reads output, typing, cursor movement, prompts, exit statuses (unless your prompt shows them), and the highlighted item of menus and completion lists.
 - Fish, zsh and bash work without changes to your configuration. Fish's suggestions are announced with a sound and then the whole command.
 - Review the screen and the scrollback with the numeric keypad, or with the review layer (Cmd+R) on keyboards without one.
